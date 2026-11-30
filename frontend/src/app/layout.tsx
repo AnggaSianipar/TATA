@@ -1,3 +1,4 @@
+// Layout global untuk bahasa, font, metadata, dan stylesheet seluruh route.
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Source_Sans_3 } from "next/font/google";
 import "./globals.css";

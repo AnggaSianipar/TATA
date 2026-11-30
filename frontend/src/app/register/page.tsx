@@ -1,20 +1,13 @@
 "use client";
 
+// Form pendaftaran warga untuk prototype alur verifikasi OTP.
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
+import { VILLAGES } from "@/data/options";
 
 /* ---------- Konstanta ---------- */
-
-const VILLAGES = [
-  "Gurgur Aek Raja",
-  "Lintong Nihuta",
-  "Meat",
-  "Tangga Batu Barat",
-  "Tangga Batu Timur",
-  "Tarabunga",
-];
 
 const MIN_PASSWORD_LENGTH = 8;
 // Minimal 8 karakter dan memuat setidaknya 1 angka.

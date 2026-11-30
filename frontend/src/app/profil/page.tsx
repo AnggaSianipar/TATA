@@ -1,21 +1,14 @@
 "use client";
 
+// Halaman pengelolaan profil dan preferensi notifikasi warga.
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { VILLAGES } from "@/data/options";
 
 /* ---------- Konstanta ---------- */
-
-const VILLAGES = [
-  "Gurgur Aek Raja",
-  "Lintong Nihuta",
-  "Meat",
-  "Tangga Batu Barat",
-  "Tangga Batu Timur",
-  "Tarabunga",
-];
 
 // Data sementara sampai profil pengguna tersambung ke backend.
 const PROFILE = {

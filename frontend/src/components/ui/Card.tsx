@@ -1,3 +1,4 @@
+// Kartu dasar reusable untuk membungkus konten dengan border dan latar.
 import type { HTMLAttributes, ReactNode } from "react";
 
 type CardProps = HTMLAttributes<HTMLDivElement> & {

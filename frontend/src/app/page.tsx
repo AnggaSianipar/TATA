@@ -1,3 +1,4 @@
+// Beranda publik yang menyusun seluruh bagian landing page TATA.
 import { AlurLaporan } from "@/components/landing/AlurLaporan";
 import { Cta } from "@/components/landing/Cta";
 import { Faq } from "@/components/landing/Faq";

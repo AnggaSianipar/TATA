@@ -1,6 +1,12 @@
+// Badge reusable untuk menunjukkan status laporan dengan warna yang sesuai.
 import type { ReactNode } from "react";
 
-export type Status = "menunggu" | "ditolak" | "diteruskan" | "proses" | "selesai";
+export type Status =
+  | "menunggu"
+  | "ditolak"
+  | "diteruskan"
+  | "proses"
+  | "selesai";
 
 type StatusBadgeProps = {
   status: Status;
@@ -8,8 +14,7 @@ type StatusBadgeProps = {
 };
 
 const statusClasses: Record<Status, string> = {
-  menunggu:
-    "bg-amber-100 text-amber-800 before:bg-amber-500",
+  menunggu: "bg-amber-100 text-amber-800 before:bg-amber-500",
   ditolak: "bg-red-100 text-red-800 before:bg-red-500",
   diteruskan: "bg-sky-100 text-sky-800 before:bg-sky-500",
   proses: "bg-teal-100 text-teal-800 before:bg-teal-500",

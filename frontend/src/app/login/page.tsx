@@ -1,5 +1,6 @@
 "use client";
 
+// Halaman masuk prototype, termasuk pemilihan akun demo berdasarkan role.
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";

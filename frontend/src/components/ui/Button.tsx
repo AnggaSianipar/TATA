@@ -1,3 +1,4 @@
+// Tombol reusable dengan gaya aksi dan navigasi yang konsisten.
 import type {
   ButtonHTMLAttributes,
   MouseEventHandler,
@@ -6,21 +7,25 @@ import type {
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "white";
 
-type ButtonProps = {
+type ButtonBaseProps = {
   variant?: ButtonVariant;
   children: ReactNode;
   className?: string;
-} & (
-  | {
-      href: string;
-      onClick?: MouseEventHandler<HTMLAnchorElement>;
-    }
-  | (ButtonHTMLAttributes<HTMLButtonElement> & {
-      href?: undefined;
-    })
-);
+};
 
-const variantClasses: Record<ButtonVariant, string> = {
+type LinkButtonProps = ButtonBaseProps & {
+  href: string;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+};
+
+type ActionButtonProps = ButtonBaseProps &
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "className"> & {
+    href?: undefined;
+  };
+
+type ButtonProps = LinkButtonProps | ActionButtonProps;
+
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: "bg-toba text-white hover:bg-deep focus-visible:outline-toba",
   secondary:
     "border border-slate-300 bg-white text-ink hover:bg-mist focus-visible:outline-toba",
@@ -29,35 +34,25 @@ const variantClasses: Record<ButtonVariant, string> = {
   white: "bg-white text-toba hover:bg-teal-50 focus-visible:outline-white",
 };
 
-const baseClasses =
+const BASE_CLASSES =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-transparent px-4 py-2.5 text-[15px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
 
-export function Button({
-  variant = "primary",
-  className = "",
-  href,
-  children,
-  ...props
-}: ButtonProps) {
-  const classes = `${baseClasses} ${variantClasses[variant]} ${className}`;
+export function Button(props: ButtonProps) {
+  const variant = props.variant ?? "primary";
+  const classes = `${BASE_CLASSES} ${VARIANT_CLASSES[variant]} ${props.className ?? ""}`;
 
-  if (href) {
-    const anchorProps = props as {
-      onClick?: MouseEventHandler<HTMLAnchorElement>;
-    };
-
+  if (props.href !== undefined) {
     return (
-      <a className={classes} href={href} onClick={anchorProps.onClick}>
-        {children}
+      <a className={classes} href={props.href} onClick={props.onClick}>
+        {props.children}
       </a>
     );
   }
 
-  const buttonProps = props as ButtonHTMLAttributes<HTMLButtonElement>;
+  const buttonProps = { ...props };
+  delete buttonProps.variant;
+  delete buttonProps.className;
+  delete buttonProps.href;
 
-  return (
-    <button className={classes} {...buttonProps}>
-      {children}
-    </button>
-  );
+  return <button {...buttonProps} className={classes} />;
 }

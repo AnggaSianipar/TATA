@@ -1,5 +1,6 @@
 "use client";
 
+// Halaman laporan warga dengan tab status dan pencarian laporan.
 import { useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { EmptyState } from "@/components/dashboard/EmptyState";

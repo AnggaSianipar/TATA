@@ -1,3 +1,4 @@
+// Beranda warga yang menampilkan sambutan dan kondisi laporan kosong.
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { Button } from "@/components/ui/Button";

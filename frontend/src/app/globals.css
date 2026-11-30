@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+/* Token desain TATA dan gaya dasar bersama untuk seluruh halaman. */
 /* css-lsp-disable-next-line unknownAtRules */
 @theme inline {
   --color-toba: #0E4A5C;

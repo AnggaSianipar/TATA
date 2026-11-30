@@ -1,3 +1,4 @@
+// Halaman admin untuk melihat dan mengelola akun pengguna.
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Card } from "@/components/ui/Card";
 

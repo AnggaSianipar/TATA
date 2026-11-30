@@ -1,5 +1,6 @@
 "use client";
 
+// Halaman input OTP dengan fokus otomatis dan hitung mundur kirim ulang.
 import { useEffect, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
