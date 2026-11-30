@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import Image from "next/image";
 
 export function Hero() {
   return (
@@ -31,15 +32,26 @@ export function Hero() {
         </dl>
       </div>
 
-      <div className="relative min-h-[420px]">
-        <div className="ml-auto h-[420px] w-[88%] rounded-[20px] bg-[radial-gradient(ellipse_at_55%_30%,#dcefeb_0%,transparent_42%),linear-gradient(145deg,#8cb9b3,#d8e6d8_48%,#7ba7a0)] shadow-inner" aria-label="Danau Toba dikelilingi perbukitan" />
-        <Card className="absolute left-0 top-[140px] w-[400px] max-w-full p-4 shadow-xl">
+      <div className="relative min-h-[500px] lg:min-h-[420px]">
+        <div className="absolute right-0 top-0 h-[300px] w-full overflow-hidden rounded-[20px] bg-toba/20 shadow-inner sm:h-[360px] sm:w-[88%] lg:h-[420px]">
+          <Image
+            src="/images/danau-toba.png"
+            alt="Danau Toba dikelilingi perbukitan"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 45vw"
+            className="object-cover"
+          />
+        </div>
+        <Card className="absolute left-0 top-[180px] z-10 w-full max-w-[400px] p-4 shadow-xl lg:top-[140px]">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-display text-sm font-semibold text-toba">TATA-0142</p>
               <p className="font-display text-lg font-semibold text-deep">Jalan berlubang, Lumban Rau</p>
             </div>
-            <div className="h-12 w-12 shrink-0 rounded-lg bg-[linear-gradient(135deg,#a8c9c4,#557f79)]" />
+            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg">
+              <Image src="/images/jalan-rusak.jpg" alt="Jalan rusak di Lumban Rau" fill sizes="48px" className="object-cover" />
+            </div>
           </div>
           <div className="mt-4"><StatusBadge status="proses">Ditangani Desa – Dalam Proses</StatusBadge></div>
           <div className="relative mt-3 h-36 overflow-hidden rounded-xl border border-slate-200 bg-[#e7eee6] bg-[linear-gradient(#cfe3d2_1px,transparent_1px),linear-gradient(90deg,#cfe3d2_1px,transparent_1px)] bg-[size:28px_28px]">
