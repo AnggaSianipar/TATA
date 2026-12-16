@@ -1,78 +1,110 @@
 "use client";
 
-// Halaman masuk prototype, termasuk pemilihan akun demo berdasarkan role.
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 
-/* ---------- Konstanta ---------- */
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api"
+).replace(/\/+$/, "");
 
-const DEMO_PASSWORD = "tata1234";
-const DISABLED_ACCOUNT = "nonaktif@tata.id";
-
-const DEMO_ACCOUNTS = [
-  "warga@tata.id",
-  "admin@tata.id",
-  "desa@tata.id",
-  "camat@tata.id",
-  DISABLED_ACCOUNT,
-];
-
-const DEFAULT_ROUTE = "/beranda";
-
-const ROUTE_BY_EMAIL: Record<string, string> = {
-  "admin@tata.id": "/admin",
-  "desa@tata.id": "/desa",
-  "camat@tata.id": "/camat",
+const ROUTE_BY_ROLE: Record<string, string> = {
+  warga: "/beranda",
+  admin: "/admin",
+  perangkat_desa: "/desa",
+  camat: "/camat",
 };
 
-const ERROR_MESSAGES = {
-  disabled: "Akun ini dinonaktifkan. Hubungi admin kecamatan untuk bantuan.",
-  wrongPassword: `Kata sandi demo salah. Gunakan ${DEMO_PASSWORD}.`,
-} as const;
+type ApiResponse = {
+  status: "success" | "error";
+  message: string;
+  data: unknown;
+};
 
-/* ---------- Logika ---------- */
-
-/** Mengembalikan pesan error, atau null jika login demo valid. */
-function validateLogin(email: string, password: string): string | null {
-  if (email === DISABLED_ACCOUNT) return ERROR_MESSAGES.disabled;
-
-  const isDemoAccount = DEMO_ACCOUNTS.includes(email);
-  if (isDemoAccount && password !== DEMO_PASSWORD) {
-    return ERROR_MESSAGES.wrongPassword;
-  }
-
-  return null;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
-/* ---------- Halaman ---------- */
+function isApiResponse(value: unknown): value is ApiResponse {
+  return (
+    isRecord(value) &&
+    (value.status === "success" || value.status === "error") &&
+    typeof value.message === "string" &&
+    "data" in value
+  );
+}
+function isLoginData(
+  value: unknown,
+): value is { token: string; pengguna: { role: string } } {
+  return (
+    isRecord(value) &&
+    typeof value.token === "string" &&
+    isRecord(value.pengguna) &&
+    typeof value.pengguna.role === "string"
+  );
+}
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("a@gmail.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const validationError = validateLogin(normalizedEmail, password);
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
 
-    if (validationError) {
-      setError(validationError);
-      return;
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        setError("Respons dari server tidak valid. Silakan coba lagi.");
+        return;
+      }
+
+      if (!isApiResponse(result)) {
+        setError("Respons dari server tidak valid. Silakan coba lagi.");
+        return;
+      }
+      if (!response.ok || result.status !== "success") {
+        setError(result.message);
+        return;
+      }
+      if (!isLoginData(result.data)) {
+        setError("Data login dari server tidak lengkap.");
+        return;
+      }
+
+      const route = ROUTE_BY_ROLE[result.data.pengguna.role];
+      if (!route) {
+        setError("Peran akun tidak dikenali.");
+        return;
+      }
+
+      try {
+        sessionStorage.setItem("tata_token", result.data.token);
+      } catch {
+        setError("Login berhasil, tetapi sesi tidak dapat disimpan di browser.");
+        return;
+      }
+      router.push(route);
+    } catch {
+      setError("Tidak dapat terhubung ke server. Pastikan backend berjalan.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    router.push(ROUTE_BY_EMAIL[normalizedEmail] ?? DEFAULT_ROUTE);
-  }
-
-  function fillDemoAccount(account: string) {
-    setEmail(account);
-    setPassword(DEMO_PASSWORD);
   }
 
   return (
@@ -123,8 +155,8 @@ export default function LoginPage() {
           </a>
         </div>
 
-        <Button type="submit" className="w-full">
-          Masuk
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Memproses..." : "Masuk"}
         </Button>
 
         <p className="text-center text-[15px] text-slate-600">
@@ -137,8 +169,6 @@ export default function LoginPage() {
           </a>
         </p>
       </form>
-
-      <DemoAccounts accounts={DEMO_ACCOUNTS} onSelect={fillDemoAccount} />
     </AuthShell>
   );
 }
@@ -196,32 +226,5 @@ function PasswordField({
         </button>
       </span>
     </label>
-  );
-}
-
-type DemoAccountsProps = {
-  accounts: string[];
-  onSelect: (account: string) => void;
-};
-
-function DemoAccounts({ accounts, onSelect }: DemoAccountsProps) {
-  return (
-    <div className="mt-6 rounded-lg bg-white p-3 text-center text-sm text-slate-600">
-      <p className="font-semibold">Akun demo prototype</p>
-      <p>Ketuk untuk mengisi. Kata sandi semua akun: {DEMO_PASSWORD}</p>
-
-      <div className="mt-3 flex flex-wrap justify-center gap-2">
-        {accounts.map((account) => (
-          <button
-            key={account}
-            type="button"
-            className="rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold hover:border-toba hover:text-toba"
-            onClick={() => onSelect(account)}
-          >
-            {account.split("@")[0]}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
