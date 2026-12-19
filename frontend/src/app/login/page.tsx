@@ -109,7 +109,7 @@ export default function LoginPage() {
 
   return (
     <AuthShell tagline="Satu laporan, dipantau sampai jalan kembali mulus.">
-      <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
+      <h1 className="font-display text-3xl font-bold leading-9 text-deep sm:text-[32px] sm:leading-10">
         Masuk ke TATA
       </h1>
       <p className="mt-2 text-base text-slate-600">
@@ -127,7 +127,7 @@ export default function LoginPage() {
         </p>
       )}
 
-      <form className="mt-7 flex flex-col gap-5" onSubmit={handleSubmit}>
+      <form className="mt-6 flex flex-col gap-4 sm:mt-7 sm:gap-5" onSubmit={handleSubmit}>
         <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
           Email
           <input
