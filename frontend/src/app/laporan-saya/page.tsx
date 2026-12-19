@@ -1,22 +1,129 @@
 "use client";
 
-// Halaman laporan warga dengan tab status dan pencarian laporan.
-import { useState } from "react";
+// Halaman laporan warga: mengambil daftar laporan dan daftar jenis kerusakan dari API, dengan tab status dan pencarian.
+import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { Button } from "@/components/ui/Button";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
+
 const STATUS_TABS = ["Semua", "Menunggu", "Diproses", "Selesai", "Ditolak"];
 
-// Sementara 0 sampai data laporan tersambung ke backend.
-const TOTAL_REPORTS = 0;
-const TAB_COUNT = 0;
+// Label ramah untuk setiap status dari backend.
+const LABEL_STATUS: Record<string, string> = {
+  menunggu_validasi_foto: "Menunggu validasi foto",
+  menunggu_cek_desa: "Menunggu cek desa",
+  menunggu_tinjauan_camat: "Menunggu tinjauan camat",
+  diproses: "Diproses",
+  selesai: "Selesai",
+  ditolak: "Ditolak",
+};
+
+type Laporan = {
+  id_laporan: number;
+  nomor_tiket: string;
+  jenis_kerusakan: string;
+  status: string;
+};
+
+type JenisKerusakan = {
+  kode: string;
+  label: string;
+};
+
+type KelompokKerusakan = {
+  kelompok: string;
+  jenis: JenisKerusakan[];
+};
 
 export default function LaporanSayaPage() {
+  const [laporan, setLaporan] = useState<Laporan[]>([]);
+  const [labelJenis, setLabelJenis] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState(STATUS_TABS[0]);
   const [query, setQuery] = useState("");
 
-  const searchTerm = query.trim();
+  useEffect(() => {
+    async function muatLaporan() {
+      const token = sessionStorage.getItem("tata_token");
+      if (!token) {
+        setError("Sesi login tidak ditemukan. Silakan login ulang.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const [res, resJenis] = await Promise.all([
+          fetch(`${API_BASE_URL}/laporan`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch(`${API_BASE_URL}/jenis-kerusakan`).catch(() => null),
+        ]);
+
+        // Label jenis kerusakan bersifat tambahan; kalau gagal, kode tetap ditampilkan.
+        if (resJenis?.ok) {
+          const dataJenis = await resJenis.json().catch(() => null);
+          const peta: Record<string, string> = {};
+          (dataJenis?.data ?? []).forEach((kelompok: KelompokKerusakan) => {
+            kelompok.jenis.forEach((jenis) => {
+              peta[jenis.kode] = jenis.label;
+            });
+          });
+          setLabelJenis(peta);
+        }
+
+        const json = await res.json().catch(() => null);
+
+        if (!res.ok) {
+          setError(json?.message ?? "Laporan tidak dapat dimuat.");
+          return;
+        }
+
+        setLaporan(Array.isArray(json?.data?.items) ? json.data.items : []);
+      } catch {
+        setError("Tidak dapat terhubung ke server.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    muatLaporan();
+  }, []);
+
+  const searchTerm = query.trim().toLowerCase();
+
+  const namaJenis = (kode: string) => labelJenis[kode] ?? kode;
+  const namaStatus = (status: string) => LABEL_STATUS[status] ?? status;
+
+  // Tab status dicocokkan dengan kata kunci di status asli dari backend.
+  const countByTab = useMemo(() => {
+    const counts: Record<string, number> = {};
+    STATUS_TABS.forEach((tab) => {
+      counts[tab] =
+        tab === "Semua"
+          ? laporan.length
+          : laporan.filter((item) =>
+              item.status.toLowerCase().includes(tab.toLowerCase()),
+            ).length;
+    });
+    return counts;
+  }, [laporan]);
+
+  const filtered = useMemo(() => {
+    return laporan.filter((item) => {
+      const cocokTab =
+        activeTab === "Semua" ||
+        item.status.toLowerCase().includes(activeTab.toLowerCase());
+      const cocokCari =
+        !searchTerm ||
+        item.nomor_tiket.toLowerCase().includes(searchTerm) ||
+        namaJenis(item.jenis_kerusakan).toLowerCase().includes(searchTerm);
+      return cocokTab && cocokCari;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laporan, activeTab, searchTerm, labelJenis]);
 
   return (
     <DashboardShell active="laporan-saya">
@@ -27,7 +134,7 @@ export default function LaporanSayaPage() {
               Laporan saya
             </h1>
             <p className="mt-1 text-base text-slate-600">
-              {TOTAL_REPORTS} laporan dikirim sejak bergabung.
+              {laporan.length} laporan dikirim sejak bergabung.
             </p>
           </div>
           <Button href="/buat-laporan">＋ Buat laporan</Button>
@@ -37,21 +144,52 @@ export default function LaporanSayaPage() {
           <StatusTabs
             tabs={STATUS_TABS}
             activeTab={activeTab}
-            count={TAB_COUNT}
+            counts={countByTab}
             onChange={setActiveTab}
           />
           <SearchInput value={query} onChange={setQuery} />
         </div>
 
-        <EmptyState
-          title={
-            searchTerm
-              ? `Tidak ada laporan untuk “${searchTerm}”`
-              : "Anda belum pernah melapor"
-          }
-          description="Laporan yang Anda kirim akan muncul di sini beserta statusnya."
-          buttonLabel="Buat laporan"
-        />
+        {error && (
+          <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <p className="mt-6 text-slate-600">Memuat laporan...</p>
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title={
+              searchTerm
+                ? `Tidak ada laporan untuk “${query.trim()}”`
+                : "Anda belum pernah melapor"
+            }
+            description="Laporan yang Anda kirim akan muncul di sini beserta statusnya."
+            buttonLabel="Buat laporan"
+          />
+        ) : (
+          <ul className="mt-6 flex flex-col gap-3">
+            {filtered.map((item) => (
+              <li
+                key={item.id_laporan}
+                className="rounded-xl border border-slate-200 bg-white p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-deep">
+                    {item.nomor_tiket}
+                  </span>
+                  <span className="rounded-full bg-toba/10 px-3 py-1 text-sm font-semibold text-toba">
+                    {namaStatus(item.status)}
+                  </span>
+                </div>
+                <p className="mt-2 text-[15px] text-slate-600">
+                  {namaJenis(item.jenis_kerusakan)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
       </main>
     </DashboardShell>
   );
@@ -62,11 +200,11 @@ export default function LaporanSayaPage() {
 type StatusTabsProps = {
   tabs: string[];
   activeTab: string;
-  count: number;
+  counts: Record<string, number>;
   onChange: (tab: string) => void;
 };
 
-function StatusTabs({ tabs, activeTab, count, onChange }: StatusTabsProps) {
+function StatusTabs({ tabs, activeTab, counts, onChange }: StatusTabsProps) {
   return (
     <div
       className="flex gap-1 overflow-x-auto"
@@ -97,7 +235,7 @@ function StatusTabs({ tabs, activeTab, count, onChange }: StatusTabsProps) {
                   : "bg-slate-200 text-slate-700"
               }`}
             >
-              {count}
+              {counts[tab] ?? 0}
             </span>
           </button>
         );
@@ -116,14 +254,14 @@ type SearchInputProps = {
 function SearchInput({ value, onChange }: SearchInputProps) {
   return (
     <label className="relative w-80 max-w-full">
-      <span className="sr-only">Cari nomor tiket atau lokasi</span>
+      <span className="sr-only">Cari nomor tiket atau jenis kerusakan</span>
       <span className="absolute left-3 top-2.5 text-lg text-slate-500">⌕</span>
       <input
         className="h-11 w-full rounded-lg border border-slate-300 bg-white px-10 text-base outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Cari nomor tiket atau lokasi"
+        placeholder="Cari nomor tiket atau jenis kerusakan"
       />
     </label>
   );

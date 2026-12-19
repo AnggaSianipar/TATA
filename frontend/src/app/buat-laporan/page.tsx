@@ -1,12 +1,15 @@
 "use client";
 
-// Form prototype untuk membuat laporan, mengunggah foto, dan menandai lokasi.
-import { useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+// Form membuat laporan: mengambil desa dan jenis kerusakan dari API, lalu mengirim laporan ke backend.
+import { useEffect, useState } from "react";
+import type { FormEvent, MouseEvent, ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { DAMAGE_CATEGORIES, VILLAGES } from "@/data/options";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
 
 type MapPoint = {
   x: number;
@@ -15,14 +18,54 @@ type MapPoint = {
   lng: string;
 };
 
+type Desa = {
+  id_desa: number;
+  nama_desa: string;
+};
+
+type JenisKerusakan = {
+  kode: string;
+  label: string;
+};
+
+type KelompokKerusakan = {
+  kelompok: string;
+  jenis: JenisKerusakan[];
+};
+
 export default function BuatLaporanPage() {
-  const [village, setVillage] = useState<string>(VILLAGES[0]);
+  const router = useRouter();
+
+  const [desaList, setDesaList] = useState<Desa[]>([]);
+  const [kerusakanList, setKerusakanList] = useState<KelompokKerusakan[]>([]);
+  const [village, setVillage] = useState<number | null>(null);
   const [category, setCategory] = useState("");
+  const [tujuan, setTujuan] = useState<"desa" | "kecamatan">("desa");
   const [landmark, setLandmark] = useState("");
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [point, setPoint] = useState<MapPoint | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function muatPilihan() {
+      try {
+        const [resDesa, resKerusakan] = await Promise.all([
+          fetch(`${API_BASE_URL}/desa`),
+          fetch(`${API_BASE_URL}/jenis-kerusakan`),
+        ]);
+        const dataDesa = await resDesa.json();
+        const dataKerusakan = await resKerusakan.json();
+        setDesaList(dataDesa.data ?? []);
+        setKerusakanList(dataKerusakan.data ?? []);
+      } catch {
+        setError("Daftar desa atau jenis kerusakan tidak dapat dimuat. Pastikan backend berjalan.");
+      }
+    }
+    muatPilihan();
+  }, []);
 
   const isComplete = Boolean(
     village &&
@@ -63,6 +106,49 @@ export default function BuatLaporanPage() {
     );
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isComplete || !point || village === null) return;
+
+    const token = sessionStorage.getItem("tata_token");
+    if (!token) {
+      setError("Sesi login tidak ditemukan. Silakan login ulang.");
+      return;
+    }
+
+    const body = new FormData();
+    files.forEach((file) => body.append("foto", file));
+    body.append("id_desa", String(village));
+    body.append("jenis_kerusakan", category);
+    body.append("deskripsi_kerusakan", description.trim());
+    body.append("tujuan_laporan", tujuan);
+    body.append("latitude", point.lat);
+    body.append("longitude", point.lng);
+
+    setSubmitting(true);
+    setError("");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/laporan`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      });
+      const result = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setError(result?.message ?? "Laporan gagal dikirim. Coba lagi.");
+        return;
+      }
+
+      router.push("/laporan-saya");
+    } catch {
+      setError("Tidak dapat terhubung ke server.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <DashboardShell active="buat-laporan">
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
@@ -84,7 +170,7 @@ export default function BuatLaporanPage() {
 
         <form
           className="mt-6 grid items-start gap-6 xl:grid-cols-[616fr_320fr]"
-          action="/laporan-saya"
+          onSubmit={handleSubmit}
         >
           <div className="flex min-w-0 flex-col gap-6">
             <FormSection
@@ -96,11 +182,19 @@ export default function BuatLaporanPage() {
                 <Field label="Desa">
                   <select
                     className="form-input"
-                    value={village}
-                    onChange={(event) => setVillage(event.target.value)}
+                    value={village ?? ""}
+                    onChange={(event) =>
+                      setVillage(event.target.value ? Number(event.target.value) : null)
+                    }
+                    required
                   >
-                    {VILLAGES.map((option) => (
-                      <option key={option}>{option}</option>
+                    <option value="" disabled>
+                      Pilih desa
+                    </option>
+                    {desaList.map((desa) => (
+                      <option key={desa.id_desa} value={desa.id_desa}>
+                        {desa.nama_desa}
+                      </option>
                     ))}
                   </select>
                 </Field>
@@ -115,9 +209,28 @@ export default function BuatLaporanPage() {
                     <option value="" disabled>
                       Pilih jenis kerusakan
                     </option>
-                    {DAMAGE_CATEGORIES.map((option) => (
-                      <option key={option}>{option}</option>
+                    {kerusakanList.map((kelompok) => (
+                      <optgroup key={kelompok.kelompok} label={kelompok.kelompok}>
+                        {kelompok.jenis.map((jenis) => (
+                          <option key={jenis.kode} value={jenis.kode}>
+                            {jenis.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
+                  </select>
+                </Field>
+
+                <Field label="Tujuan laporan" hint="Pilih desa jika cukup ditangani di tingkat desa.">
+                  <select
+                    className="form-input"
+                    value={tujuan}
+                    onChange={(event) =>
+                      setTujuan(event.target.value as "desa" | "kecamatan")
+                    }
+                  >
+                    <option value="desa">Desa</option>
+                    <option value="kecamatan">Kecamatan</option>
                   </select>
                 </Field>
 
@@ -180,10 +293,7 @@ export default function BuatLaporanPage() {
                     setFiles(Array.from(event.target.files ?? []).slice(0, 5))
                   }
                 />
-                <span
-                  className="mt-3 text-sm text-toba"
-                  aria-live="polite"
-                >
+                <span className="mt-3 text-sm text-toba" aria-live="polite">
                   {files.length
                     ? `${files.length} foto dipilih: ${files
                         .map((file) => file.name)
@@ -215,6 +325,8 @@ export default function BuatLaporanPage() {
             hasLocation={Boolean(point)}
             confirmed={confirmed}
             isComplete={isComplete}
+            submitting={submitting}
+            error={error}
             onConfirmationChange={setConfirmed}
           />
         </form>
@@ -328,9 +440,11 @@ function ReportSummary({
   hasLocation,
   confirmed,
   isComplete,
+  submitting,
+  error,
   onConfirmationChange,
 }: {
-  village: string;
+  village: number | null;
   category: string;
   landmark: string;
   description: string;
@@ -338,6 +452,8 @@ function ReportSummary({
   hasLocation: boolean;
   confirmed: boolean;
   isComplete: boolean;
+  submitting: boolean;
+  error: string;
   onConfirmationChange: (confirmed: boolean) => void;
 }) {
   const checklist = [
@@ -393,8 +509,18 @@ function ReportSummary({
         </span>
       </label>
 
-      <Button type="submit" className="mt-4 w-full" disabled={!isComplete}>
-        Kirim laporan
+      {error && (
+        <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <Button
+        type="submit"
+        className="mt-4 w-full"
+        disabled={!isComplete || submitting}
+      >
+        {submitting ? "Mengirim..." : "Kirim laporan"}
       </Button>
       <p className="mt-3 text-center text-sm text-slate-600">
         Nomor tiket terbit otomatis setelah dikirim.
