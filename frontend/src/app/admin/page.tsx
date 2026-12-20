@@ -1,339 +1,418 @@
 "use client";
 
-// Halaman antrean admin untuk mencari dan memfilter laporan warga.
-import { useMemo, useState } from "react";
+// Antrean admin: daftar laporan dari API, detail foto, dan validasi foto (valid atau ditolak).
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Card } from "@/components/ui/Card";
-import { StatusBadge } from "@/components/ui/StatusBadge";
 
-const reports = [
-  {
-    ticket: "TATA-0139",
-    reporter: "Rotua Sitorus",
-    village: "Lumban Rau",
-    category: "Jembatan",
-    date: "9 Nov 2026",
-  },
-  {
-    ticket: "TATA-0140",
-    reporter: "Binsar Pardede",
-    village: "Sibuea",
-    category: "Jembatan",
-    date: "9 Nov 2026",
-  },
-  {
-    ticket: "TATA-0141",
-    reporter: "Maria Tambunan",
-    village: "Tampahan",
-    category: "Fasilitas umum",
-    date: "10 Nov 2026",
-  },
-  {
-    ticket: "TATA-0144",
-    reporter: "Togar Hutapea",
-    village: "Meat",
-    category: "Jalan",
-    date: "13 Nov 2026",
-  },
-  {
-    ticket: "TATA-0146",
-    reporter: "Hotman Simanjuntak",
-    village: "Sibuea",
-    category: "Penerangan jalan",
-    date: "14 Nov 2026",
-  },
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
+const FILE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, "");
+const LIMIT = 10;
+
+// Backend hanya menerima satu status per permintaan, jadi tiap tab memakai satu status.
+const TABS = [
+  { value: "menunggu_validasi_foto", label: "Menunggu validasi" },
+  { value: "menunggu_cek_desa", label: "Sudah diteruskan" },
+  { value: "ditolak", label: "Ditolak" },
 ] as const;
 
-const tabs = [
-  { value: "menunggu", label: "Menunggu validasi", count: "5" },
-  { value: "diteruskan", label: "Sudah diteruskan", count: "11" },
-  { value: "ditolak", label: "Ditolak", count: "1" },
-  { value: "semua", label: "Semua", count: "17" },
-] as const;
+type StatusValue = (typeof TABS)[number]["value"];
 
-const villages = ["Lumban Rau", "Sibuea", "Tampahan", "Meat"] as const;
-const categories = [
-  "Jalan",
-  "Jembatan",
-  "Fasilitas umum",
-  "Penerangan jalan",
-] as const;
+type Foto = { path_foto: string };
+type Desa = { nama_desa: string };
 
-type ActiveTab = (typeof tabs)[number]["value"];
+type Laporan = {
+  id_laporan: number;
+  nomor_tiket: string;
+  jenis_kerusakan: string;
+  deskripsi_kerusakan: string;
+  latitude: number;
+  longitude: number;
+  tanggal_laporan: string;
+  status: string;
+  desa?: Desa | null;
+  foto?: Foto[] | null;
+};
+
+type KelompokKerusakan = {
+  kelompok: string;
+  jenis: { kode: string; label: string }[];
+};
+
+function ambilToken() {
+  return sessionStorage.getItem("tata_token");
+}
+
+function formatTanggal(iso: string) {
+  return new Date(iso).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("menunggu");
+  const [status, setStatus] = useState<StatusValue>("menunggu_validasi_foto");
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<Laporan[]>([]);
+  const [total, setTotal] = useState(0);
+  const [labelJenis, setLabelJenis] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
-  const [village, setVillage] = useState("Semua desa");
-  const [category, setCategory] = useState("Semua jenis");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState<Laporan | null>(null);
+  const [alasan, setAlasan] = useState("");
 
-  const filteredReports = useMemo(() => {
-    const searchTerm = query.trim().toLowerCase();
-
-    return reports.filter((report) => {
-      const matchesSearch =
-        !searchTerm ||
-        Object.values(report).some((value) =>
-          value.toLowerCase().includes(searchTerm),
+  // Label jenis kerusakan untuk ditampilkan. Kalau gagal, kode tetap tampil.
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/jenis-kerusakan`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const peta: Record<string, string> = {};
+        ((json?.data ?? []) as KelompokKerusakan[]).forEach((kelompok) =>
+          kelompok.jenis.forEach((jenis) => {
+            peta[jenis.kode] = jenis.label;
+          }),
         );
-      const matchesVillage =
-        village === "Semua desa" || report.village === village;
-      const matchesCategory =
-        category === "Semua jenis" || report.category === category;
+        setLabelJenis(peta);
+      })
+      .catch(() => setLabelJenis({}));
+  }, []);
 
-      return matchesSearch && matchesVillage && matchesCategory;
-    });
-  }, [category, query, village]);
+  const muatLaporan = useCallback(async () => {
+    const token = ambilToken();
+    if (!token) {
+      setError("Sesi login tidak ditemukan. Silakan login ulang.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        status,
+        page: String(page),
+        limit: String(LIMIT),
+      });
+      const res = await fetch(`${API_BASE_URL}/admin/laporan?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setError(json?.message ?? "Daftar laporan tidak dapat dimuat.");
+        return;
+      }
+
+      setItems(Array.isArray(json?.data?.items) ? json.data.items : []);
+      setTotal(json?.data?.total ?? 0);
+    } catch {
+      setError("Tidak dapat terhubung ke server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [status, page]);
+
+  useEffect(() => {
+    muatLaporan();
+  }, [muatLaporan]);
+
+  const namaJenis = (kode: string) => labelJenis[kode] ?? kode;
+
+  const tampil = useMemo(() => {
+    const cari = query.trim().toLowerCase();
+    if (!cari) return items;
+    return items.filter(
+      (item) =>
+        item.nomor_tiket.toLowerCase().includes(cari) ||
+        (item.desa?.nama_desa ?? "").toLowerCase().includes(cari) ||
+        namaJenis(item.jenis_kerusakan).toLowerCase().includes(cari),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, query, labelJenis]);
+
+  const totalHalaman = Math.max(1, Math.ceil(total / LIMIT));
+  const bisaValidasi = selected?.status === "menunggu_validasi_foto";
+
+  function gantiTab(value: StatusValue) {
+    setStatus(value);
+    setPage(1);
+    setSelected(null);
+    setAlasan("");
+    setNotice("");
+  }
+
+  async function kirimValidasi(valid: boolean) {
+    if (!selected) return;
+    const token = ambilToken();
+    if (!token) {
+      setError("Sesi login tidak ditemukan. Silakan login ulang.");
+      return;
+    }
+    if (!valid && !alasan.trim()) {
+      setError("Alasan wajib diisi jika foto ditolak.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/laporan/${selected.id_laporan}/validasi-foto`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            valid ? { valid: true } : { valid: false, alasan: alasan.trim() },
+          ),
+        },
+      );
+      const json = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setError(json?.message ?? "Validasi gagal disimpan.");
+        return;
+      }
+
+      setNotice(
+        valid
+          ? `Laporan ${selected.nomor_tiket} valid dan diteruskan ke desa.`
+          : `Laporan ${selected.nomor_tiket} ditolak.`,
+      );
+      setSelected(null);
+      setAlasan("");
+      await muatLaporan();
+    } catch {
+      setError("Tidak dapat terhubung ke server.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <DashboardShell active="admin" role="admin">
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
-        <PageHeading />
-        <ReportTabs activeTab={activeTab} onSelect={setActiveTab} />
-        <ReportFilters
-          query={query}
-          village={village}
-          category={category}
-          onQueryChange={setQuery}
-          onVillageChange={setVillage}
-          onCategoryChange={setCategory}
-        />
-        <Card className="mt-4 overflow-hidden p-0">
-          <ReportsTable reports={filteredReports} />
-          <MobileReportList reports={filteredReports} />
-          {filteredReports.length === 0 && (
-            <p className="p-10 text-center text-slate-600">
-              Tidak ada laporan yang sesuai filter.
-            </p>
+        <div>
+          <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
+            Laporan masuk
+          </h1>
+          <p className="mt-1 text-base text-slate-600">
+            {total} laporan pada tab ini. Laporan terlama ditampilkan paling atas.
+          </p>
+        </div>
+
+        <div
+          className="mt-6 flex gap-1 overflow-x-auto"
+          role="tablist"
+          aria-label="Filter antrean"
+        >
+          {TABS.map((tab) => {
+            const aktif = tab.value === status;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={aktif}
+                onClick={() => gantiTab(tab.value)}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-[15px] font-semibold ${
+                  aktif ? "bg-deep text-white" : "text-slate-600 hover:bg-toba/10"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3">
+          <input
+            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-4 text-base outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Cari tiket, desa, atau jenis kerusakan"
+            aria-label="Cari laporan"
+          />
+        </div>
+
+        {notice && (
+          <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 grid items-start gap-6 lg:grid-cols-[1fr_380px]">
+          <Card className="overflow-hidden p-0">
+            {loading ? (
+              <p className="p-10 text-center text-slate-600">Memuat laporan...</p>
+            ) : tampil.length === 0 ? (
+              <p className="p-10 text-center text-slate-600">
+                Tidak ada laporan pada tab ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[15px]">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Tiket</th>
+                      <th className="px-3 py-3 font-semibold">Desa</th>
+                      <th className="px-3 py-3 font-semibold">Jenis</th>
+                      <th className="px-3 py-3 font-semibold">Tanggal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tampil.map((item) => (
+                      <tr
+                        key={item.id_laporan}
+                        onClick={() => {
+                          setSelected(item);
+                          setAlasan("");
+                          setError("");
+                          setNotice("");
+                        }}
+                        className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50 ${
+                          selected?.id_laporan === item.id_laporan
+                            ? "bg-toba/[.06]"
+                            : ""
+                        }`}
+                      >
+                        <td className="px-4 py-4 font-semibold text-toba">
+                          {item.nomor_tiket}
+                        </td>
+                        <td className="px-3 py-4">{item.desa?.nama_desa ?? "-"}</td>
+                        <td className="px-3 py-4">{namaJenis(item.jenis_kerusakan)}</td>
+                        <td className="whitespace-nowrap px-3 py-4">
+                          {formatTanggal(item.tanggal_laporan)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {selected && (
+            <Card className="p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono font-bold text-deep">
+                    {selected.nomor_tiket}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    {namaJenis(selected.jenis_kerusakan)} · {selected.desa?.nama_desa ?? "-"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="text-sm font-semibold text-toba"
+                >
+                  Tutup
+                </button>
+              </div>
+
+              <p className="mt-4 text-[15px]">{selected.deskripsi_kerusakan}</p>
+              <p className="mt-2 font-mono text-sm text-slate-600">
+                {selected.latitude}, {selected.longitude}
+              </p>
+
+              {selected.foto && selected.foto.length > 0 && (
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {selected.foto.map((foto) => (
+                    <a
+                      key={foto.path_foto}
+                      href={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
+                        alt={`Foto ${selected.nomor_tiket}`}
+                        className="h-24 w-full rounded-lg object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              {bisaValidasi ? (
+                <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => kirimValidasi(true)}
+                    className="h-11 w-full rounded-lg bg-deep font-semibold text-white disabled:opacity-50"
+                  >
+                    {busy ? "Menyimpan..." : "Foto valid"}
+                  </button>
+
+                  <label className="block text-sm font-semibold">
+                    Alasan jika ditolak
+                    <textarea
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-[15px] outline-none focus:border-toba"
+                      rows={3}
+                      value={alasan}
+                      onChange={(event) => setAlasan(event.target.value)}
+                      placeholder="Contoh: Foto tidak menunjukkan kerusakan."
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy || !alasan.trim()}
+                    onClick={() => kirimValidasi(false)}
+                    className="h-11 w-full rounded-lg border border-red-300 font-semibold text-red-700 disabled:opacity-50"
+                  >
+                    Tolak laporan
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-5 border-t border-slate-100 pt-4 text-sm text-slate-600">
+                  Laporan ini sudah diproses, jadi tidak bisa divalidasi lagi.
+                </p>
+              )}
+            </Card>
           )}
-        </Card>
-        <PaginationSummary total={filteredReports.length} />
+        </div>
+
+        <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
+          <span>
+            Halaman {page} dari {totalHalaman}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+              className="h-11 rounded-lg px-4 font-semibold text-slate-600 disabled:opacity-40"
+            >
+              ‹ Sebelumnya
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalHalaman}
+              onClick={() => setPage((p) => p + 1)}
+              className="h-11 rounded-lg px-4 font-semibold text-slate-600 disabled:opacity-40"
+            >
+              Berikutnya ›
+            </button>
+          </div>
+        </div>
       </main>
     </DashboardShell>
-  );
-}
-
-function PageHeading() {
-  return (
-    <div>
-      <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
-        Laporan masuk
-      </h1>
-      <p className="mt-1 text-base text-slate-600">
-        5 laporan menunggu validasi. Laporan terlama ditampilkan paling atas.
-      </p>
-    </div>
-  );
-}
-
-function ReportTabs({
-  activeTab,
-  onSelect,
-}: {
-  activeTab: ActiveTab;
-  onSelect: (tab: ActiveTab) => void;
-}) {
-  return (
-    <div
-      className="mt-6 flex gap-1 overflow-x-auto"
-      role="tablist"
-      aria-label="Filter antrean"
-    >
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.value;
-
-        return (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            onClick={() => onSelect(tab.value)}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3.5 text-[15px] font-semibold transition-colors ${
-              isActive
-                ? "bg-deep text-white"
-                : "text-slate-600 hover:bg-toba/10"
-            }`}
-          >
-            {tab.label}
-            <span
-              className={`rounded-full px-1.5 text-xs ${
-                isActive
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-200 text-slate-700"
-              }`}
-            >
-              {tab.count}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function ReportFilters({
-  query,
-  village,
-  category,
-  onQueryChange,
-  onVillageChange,
-  onCategoryChange,
-}: {
-  query: string;
-  village: string;
-  category: string;
-  onQueryChange: (value: string) => void;
-  onVillageChange: (value: string) => void;
-  onCategoryChange: (value: string) => void;
-}) {
-  return (
-    <div className="mt-3 grid gap-3 md:grid-cols-[1fr_200px_220px]">
-      <label className="relative">
-        <span className="sr-only">Cari tiket, pelapor, atau lokasi</span>
-        <span
-          className="absolute left-3 top-2.5 text-xl text-slate-500"
-          aria-hidden="true"
-        >
-          ⌕
-        </span>
-        <input
-          className="h-11 w-full rounded-lg border border-slate-300 bg-white px-10 text-base outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Cari tiket, pelapor, atau lokasi"
-        />
-      </label>
-
-      <select
-        className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-base outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
-        value={village}
-        onChange={(event) => onVillageChange(event.target.value)}
-        aria-label="Filter desa"
-      >
-        <option>Semua desa</option>
-        {villages.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-
-      <select
-        className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-base outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
-        value={category}
-        onChange={(event) => onCategoryChange(event.target.value)}
-        aria-label="Filter jenis"
-      >
-        <option>Semua jenis</option>
-        {categories.map((option) => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-type Report = (typeof reports)[number];
-
-function ReportsTable({ reports: visibleReports }: { reports: Report[] }) {
-  return (
-    <div className="hidden overflow-x-auto md:block">
-      <table className="w-full text-left text-[15px]">
-        <caption className="sr-only">Antrean laporan masuk</caption>
-        <thead className="border-b border-slate-200 bg-slate-50 text-sm text-slate-600">
-          <tr>
-            <th className="px-4 py-3 font-semibold">Tiket</th>
-            <th className="px-3 py-3 font-semibold">Pelapor</th>
-            <th className="px-3 py-3 font-semibold">Desa</th>
-            <th className="px-3 py-3 font-semibold">Jenis</th>
-            <th className="px-3 py-3 font-semibold">Tanggal</th>
-            <th className="px-3 py-3 font-semibold">Status</th>
-            <th className="w-12 px-2 py-3">
-              <span className="sr-only">Buka</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {visibleReports.map((report, index) => (
-            <tr
-              key={report.ticket}
-              className={`border-b border-slate-100 last:border-0 hover:bg-slate-50 ${
-                index === 0 ? "bg-toba/[.06]" : ""
-              }`}
-            >
-              <td className="px-4 py-4 font-semibold text-toba">
-                {report.ticket}
-              </td>
-              <td className="px-3 py-4">{report.reporter}</td>
-              <td className="px-3 py-4">{report.village}</td>
-              <td className="px-3 py-4">{report.category}</td>
-              <td className="whitespace-nowrap px-3 py-4">{report.date}</td>
-              <td className="px-3 py-4">
-                <StatusBadge status="menunggu">
-                  Menunggu Validasi Admin
-                </StatusBadge>
-              </td>
-              <td className="px-2 py-4 text-xl text-toba">›</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function MobileReportList({
-  reports: visibleReports,
-}: {
-  reports: Report[];
-}) {
-  return (
-    <div className="divide-y divide-slate-100 md:hidden">
-      {visibleReports.map((report) => (
-        <article key={report.ticket} className="space-y-2 p-4">
-          <div className="flex items-center justify-between">
-            <strong className="text-toba">{report.ticket}</strong>
-            <span className="text-xl text-toba" aria-hidden="true">
-              ›
-            </span>
-          </div>
-          <p>
-            {report.reporter} · {report.village}
-          </p>
-          <p className="text-sm text-slate-600">
-            {report.category} · {report.date}
-          </p>
-          <StatusBadge status="menunggu">Menunggu Validasi Admin</StatusBadge>
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function PaginationSummary({ total }: { total: number }) {
-  return (
-    <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
-      <span>
-        Menampilkan {total > 0 ? 1 : 0}–{total} dari {total} laporan
-      </span>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className="text-2xl text-slate-400"
-          aria-label="Halaman sebelumnya"
-        >
-          ‹
-        </button>
-        <span className="grid h-11 w-11 place-items-center rounded-lg bg-toba font-semibold text-white">
-          1
-        </span>
-        <button
-          type="button"
-          className="text-2xl text-slate-400"
-          aria-label="Halaman berikutnya"
-        >
-          ›
-        </button>
-      </div>
-    </div>
   );
 }
