@@ -1,7 +1,7 @@
 "use client";
 
-// Antrean perangkat desa: daftar laporan dari API dan detail foto. Aksi verifikasi menyusul.
-import { useEffect, useState } from "react";
+// Antrean perangkat desa: daftar laporan dari API, detail foto, dan verifikasi (tangani, teruskan ke camat, atau tolak).
+import { useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Card } from "@/components/ui/Card";
 
@@ -49,53 +49,132 @@ export default function DesaPage() {
   const [items, setItems] = useState<Laporan[]>([]);
   const [labelJenis, setLabelJenis] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Laporan | null>(null);
+  const [ditanganiDesa, setDitanganiDesa] = useState<boolean | null>(null);
+  const [alasan, setAlasan] = useState("");
+
+  const muat = useCallback(async () => {
+    const token = sessionStorage.getItem("tata_token");
+    if (!token) {
+      setError("Sesi login tidak ditemukan. Silakan login ulang.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    try {
+      const [res, resJenis] = await Promise.all([
+        fetch(`${API_BASE_URL}/petugas-desa/laporan`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_BASE_URL}/jenis-kerusakan`).catch(() => null),
+      ]);
+
+      if (resJenis?.ok) {
+        const dataJenis = await resJenis.json().catch(() => null);
+        const peta: Record<string, string> = {};
+        ((dataJenis?.data ?? []) as KelompokKerusakan[]).forEach((kelompok) =>
+          kelompok.jenis.forEach((jenis) => {
+            peta[jenis.kode] = jenis.label;
+          }),
+        );
+        setLabelJenis(peta);
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.message ?? "Daftar laporan tidak dapat dimuat.");
+        return;
+      }
+      setItems(Array.isArray(json?.data?.items) ? json.data.items : []);
+    } catch {
+      setError("Tidak dapat terhubung ke server.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function muat() {
-      const token = sessionStorage.getItem("tata_token");
-      if (!token) {
-        setError("Sesi login tidak ditemukan. Silakan login ulang.");
-        setLoading(false);
+    muat();
+  }, [muat]);
+
+  const namaJenis = (kode: string) => labelJenis[kode] ?? kode;
+
+  function pilihLaporan(item: Laporan) {
+    setSelected(item);
+    setDitanganiDesa(null);
+    setAlasan("");
+    setError("");
+    setNotice("");
+  }
+
+  async function kirimVerifikasi(valid: boolean) {
+    if (!selected) return;
+    const token = sessionStorage.getItem("tata_token");
+    if (!token) {
+      setError("Sesi login tidak ditemukan. Silakan login ulang.");
+      return;
+    }
+
+    let body: Record<string, unknown>;
+    if (valid) {
+      if (ditanganiDesa === null) {
+        setError("Pilih dulu: ditangani desa, atau diteruskan ke camat.");
+        return;
+      }
+      body = { valid: true, ditangani_desa: ditanganiDesa };
+    } else {
+      if (!alasan.trim()) {
+        setError("Alasan wajib diisi jika laporan ditolak.");
+        return;
+      }
+      body = { valid: false, alasan: alasan.trim() };
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/petugas-desa/laporan/${selected.id_laporan}/verifikasi`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      const json = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setError(json?.message ?? "Verifikasi gagal disimpan.");
         return;
       }
 
-      try {
-        const [res, resJenis] = await Promise.all([
-          fetch(`${API_BASE_URL}/petugas-desa/laporan`, {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch(`${API_BASE_URL}/jenis-kerusakan`).catch(() => null),
-        ]);
-
-        if (resJenis?.ok) {
-          const dataJenis = await resJenis.json().catch(() => null);
-          const peta: Record<string, string> = {};
-          ((dataJenis?.data ?? []) as KelompokKerusakan[]).forEach((kelompok) =>
-            kelompok.jenis.forEach((jenis) => {
-              peta[jenis.kode] = jenis.label;
-            }),
-          );
-          setLabelJenis(peta);
-        }
-
-        const json = await res.json().catch(() => null);
-        if (!res.ok) {
-          setError(json?.message ?? "Daftar laporan tidak dapat dimuat.");
-          return;
-        }
-        setItems(Array.isArray(json?.data?.items) ? json.data.items : []);
-      } catch {
-        setError("Tidak dapat terhubung ke server.");
-      } finally {
-        setLoading(false);
-      }
+      const hasil = !valid
+        ? "ditolak"
+        : ditanganiDesa
+          ? "ditangani desa"
+          : "diteruskan ke camat";
+      setNotice(`Laporan ${selected.nomor_tiket} ${hasil}.`);
+      setSelected(null);
+      setDitanganiDesa(null);
+      setAlasan("");
+      await muat();
+    } catch {
+      setError("Tidak dapat terhubung ke server.");
+    } finally {
+      setBusy(false);
     }
-    muat();
-  }, []);
+  }
 
-  const namaJenis = (kode: string) => labelJenis[kode] ?? kode;
+  const bisaVerifikasi = selected?.status === "menunggu_cek_desa";
 
   return (
     <DashboardShell active="desa" role="desa">
@@ -109,6 +188,11 @@ export default function DesaPage() {
           </p>
         </div>
 
+        {notice && (
+          <p className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+            {notice}
+          </p>
+        )}
         {error && (
           <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">
             {error}
@@ -138,7 +222,7 @@ export default function DesaPage() {
                     {items.map((item) => (
                       <tr
                         key={item.id_laporan}
-                        onClick={() => setSelected(item)}
+                        onClick={() => pilihLaporan(item)}
                         className={`cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50 ${
                           selected?.id_laporan === item.id_laporan ? "bg-toba/[.06]" : ""
                         }`}
@@ -204,9 +288,70 @@ export default function DesaPage() {
                 </div>
               )}
 
-              <p className="mt-5 border-t border-slate-100 pt-4 text-sm text-slate-600">
+              <p className="mt-4 text-sm text-slate-600">
                 Status: {LABEL_STATUS[selected.status] ?? selected.status}
               </p>
+
+              {bisaVerifikasi ? (
+                <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                  <p className="text-sm font-semibold">Laporan ini ditangani siapa?</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDitanganiDesa(true)}
+                      className={`h-11 rounded-lg border text-sm font-semibold ${
+                        ditanganiDesa === true
+                          ? "border-deep bg-deep text-white"
+                          : "border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      Ditangani desa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDitanganiDesa(false)}
+                      className={`h-11 rounded-lg border text-sm font-semibold ${
+                        ditanganiDesa === false
+                          ? "border-deep bg-deep text-white"
+                          : "border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      Teruskan ke camat
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => kirimVerifikasi(true)}
+                    className="h-11 w-full rounded-lg bg-deep font-semibold text-white disabled:opacity-50"
+                  >
+                    {busy ? "Menyimpan..." : "Simpan verifikasi"}
+                  </button>
+
+                  <label className="block text-sm font-semibold">
+                    Alasan jika ditolak
+                    <textarea
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-[15px] outline-none focus:border-toba"
+                      rows={3}
+                      value={alasan}
+                      onChange={(event) => setAlasan(event.target.value)}
+                      placeholder="Contoh: Lokasi tidak sesuai dengan foto."
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy || !alasan.trim()}
+                    onClick={() => kirimVerifikasi(false)}
+                    className="h-11 w-full rounded-lg border border-red-300 font-semibold text-red-700 disabled:opacity-50"
+                  >
+                    Tolak laporan
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-5 border-t border-slate-100 pt-4 text-sm text-slate-600">
+                  Laporan ini tidak sedang menunggu pemeriksaan desa.
+                </p>
+              )}
             </Card>
           )}
         </div>
