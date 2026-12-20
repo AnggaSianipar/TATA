@@ -1,8 +1,9 @@
 "use client";
 
-// Antrean camat: daftar laporan yang diteruskan dari desa, detail foto, dan tindak lanjut (diproses, selesai, atau ditolak).
+// Antrean camat: ringkasan jumlah per status, daftar laporan yang diteruskan dari desa, detail foto, dan tindak lanjut.
 import { useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { RingkasanLaporan } from "@/components/dashboard/RingkasanLaporan";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
@@ -173,6 +174,15 @@ export default function CamatPage() {
   return (
     <DashboardShell active="camat" role="camat">
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
+        <RingkasanLaporan
+          base="camat"
+          cards={[
+            { label: "Perlu tindak lanjut", status: "menunggu_tinjauan_camat" },
+            { label: "Ditangani kecamatan", status: "diproses" },
+            { label: "Selesai", status: "selesai" },
+          ]}
+        />
+
         <div>
           <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
             Dashboard camat

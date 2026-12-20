@@ -1,8 +1,9 @@
 "use client";
 
-// Antrean perangkat desa: daftar laporan dari API, detail foto, dan verifikasi (tangani, teruskan ke camat, atau tolak).
+// Antrean perangkat desa: ringkasan jumlah per status, daftar laporan dari API, detail foto, dan verifikasi.
 import { useCallback, useEffect, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { RingkasanLaporan } from "@/components/dashboard/RingkasanLaporan";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
@@ -179,6 +180,15 @@ export default function DesaPage() {
   return (
     <DashboardShell active="desa" role="desa">
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
+        <RingkasanLaporan
+          base="petugas-desa"
+          cards={[
+            { label: "Laporan masuk", status: "menunggu_cek_desa" },
+            { label: "Dalam proses", status: "diproses" },
+            { label: "Selesai", status: "selesai" },
+          ]}
+        />
+
         <div>
           <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
             Dashboard perangkat desa

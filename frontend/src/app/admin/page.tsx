@@ -1,8 +1,9 @@
 "use client";
 
-// Antrean admin: daftar laporan dari API, detail foto, dan validasi foto (valid atau ditolak).
+// Antrean admin: daftar laporan dari API, ringkasan jumlah per status, detail foto, dan validasi foto.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { RingkasanLaporan } from "@/components/dashboard/RingkasanLaporan";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
@@ -66,7 +67,6 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<Laporan | null>(null);
   const [alasan, setAlasan] = useState("");
 
-  // Label jenis kerusakan untuk ditampilkan. Kalau gagal, kode tetap tampil.
   useEffect(() => {
     fetch(`${API_BASE_URL}/jenis-kerusakan`)
       .then((res) => (res.ok ? res.json() : null))
@@ -200,6 +200,15 @@ export default function AdminPage() {
   return (
     <DashboardShell active="admin" role="admin">
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
+        <RingkasanLaporan
+          base="admin"
+          cards={[
+            { label: "Antrean validasi", status: "menunggu_validasi_foto" },
+            { label: "Diteruskan ke desa", status: "menunggu_cek_desa" },
+            { label: "Ditolak", status: "ditolak" },
+          ]}
+        />
+
         <div>
           <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
             Laporan masuk
