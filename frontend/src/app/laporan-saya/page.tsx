@@ -1,7 +1,8 @@
 "use client";
 
-// Halaman laporan warga: mengambil daftar laporan dan daftar jenis kerusakan dari API, dengan tab status dan pencarian.
+// Halaman laporan warga: mengambil daftar laporan dan daftar jenis kerusakan dari API, dengan tab status, pencarian, dan link ke detail.
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { Button } from "@/components/ui/Button";
@@ -171,21 +172,23 @@ export default function LaporanSayaPage() {
         ) : (
           <ul className="mt-6 flex flex-col gap-3">
             {filtered.map((item) => (
-              <li
-                key={item.id_laporan}
-                className="rounded-xl border border-slate-200 bg-white p-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-deep">
-                    {item.nomor_tiket}
-                  </span>
-                  <span className="rounded-full bg-toba/10 px-3 py-1 text-sm font-semibold text-toba">
-                    {namaStatus(item.status)}
-                  </span>
-                </div>
-                <p className="mt-2 text-[15px] text-slate-600">
-                  {namaJenis(item.jenis_kerusakan)}
-                </p>
+              <li key={item.id_laporan}>
+                <Link
+                  href={`/laporan-saya/${item.id_laporan}`}
+                  className="block rounded-xl border border-slate-200 bg-white p-5 hover:border-toba"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-deep">
+                      {item.nomor_tiket}
+                    </span>
+                    <span className="rounded-full bg-toba/10 px-3 py-1 text-sm font-semibold text-toba">
+                      {namaStatus(item.status)}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[15px] text-slate-600">
+                    {namaJenis(item.jenis_kerusakan)}
+                  </p>
+                </Link>
               </li>
             ))}
           </ul>
