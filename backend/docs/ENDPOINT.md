@@ -36,6 +36,7 @@ Endpoint daftar menerima `page` dan `limit` (default 1 dan 10, maksimum limit
 | POST | `/auth/verifikasi-otp` | Publik | Verifikasi akun |
 | POST | `/auth/kirim-ulang-otp` | Publik | Kirim OTP baru |
 | POST | `/auth/login` | Publik | Login |
+| POST | `/auth/google` | Publik | Login atau buat akun warga dengan Google |
 | GET | `/auth/me` | Semua peran | Profil pengguna aktif |
 
 Registrasi menerima JSON:
@@ -53,6 +54,14 @@ Verifikasi OTP menerima `{"email":"warga@example.com","kode":"123456"}`.
 Kirim ulang OTP menerima `{"email":"warga@example.com"}`. Login menerima
 `{"email":"warga@example.com","password":"password-minimal-8"}` dan sukses
 mengembalikan token JWT serta ringkasan pengguna.
+
+Login Google menerima `{"id_token":"<credential Google>"}` dan mengembalikan
+token JWT aplikasi TATA. Server hanya menerima token untuk `GOOGLE_CLIENT_ID`
+yang dikonfigurasi, dengan email terverifikasi; akun baru dibuat sebagai warga
+aktif. Tetapkan `GOOGLE_CLIENT_ID` di `backend/.env` dan
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID` di `frontend/.env.local` ke client ID OAuth web
+yang sama. Tambahkan origin frontend (misalnya `http://localhost:3000`) ke
+Authorized JavaScript origins di Google Cloud Console.
 
 Untuk pengujian lokal, `database/seed.sql` menambahkan akun demo berikut
 dengan kata sandi yang sama, `tata1234`:

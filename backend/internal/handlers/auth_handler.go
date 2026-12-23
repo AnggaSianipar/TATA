@@ -1,11 +1,14 @@
 package handlers
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"TATA-backend/config"
 	"TATA-backend/internal/middleware"
@@ -13,6 +16,7 @@ import (
 	"TATA-backend/internal/utils"
 
 	"github.com/gin-gonic/gin"
+	"google.golang.org/api/idtoken"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -37,6 +41,15 @@ type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
+
+type loginGoogleRequest struct {
+	IDToken string `json:"id_token"`
+}
+
+var (
+	errGoogleRoleNotAllowed = errors.New("google login hanya tersedia untuk akun warga")
+	errGoogleAccountBlocked = errors.New("akun tidak aktif")
+)
 
 func Registrasi(c *gin.Context) {
 	var request registrasiRequest
@@ -304,6 +317,123 @@ func Login(c *gin.Context) {
 		return
 	}
 
+	kirimTokenLogin(c, pengguna)
+}
+
+func LoginGoogle(c *gin.Context) {
+	if config.Cfg == nil || strings.TrimSpace(config.Cfg.GoogleClientID) == "" {
+		utils.Error(c, http.StatusServiceUnavailable, "Login Google belum dikonfigurasi")
+		return
+	}
+
+	var request loginGoogleRequest
+	if err := c.ShouldBindJSON(&request); err != nil || strings.TrimSpace(request.IDToken) == "" {
+		utils.Error(c, http.StatusBadRequest, "Token login Google tidak valid")
+		return
+	}
+
+	payload, err := idtoken.Validate(
+		c.Request.Context(),
+		strings.TrimSpace(request.IDToken),
+		config.Cfg.GoogleClientID,
+	)
+	if err != nil {
+		utils.Error(c, http.StatusUnauthorized, "Token Google tidak valid atau sudah kedaluwarsa")
+		return
+	}
+
+	email, emailOK := payload.Claims["email"].(string)
+	emailVerified, verifiedOK := payload.Claims["email_verified"].(bool)
+	if !emailOK || !verifiedOK || !emailVerified || strings.TrimSpace(payload.Subject) == "" {
+		utils.Error(c, http.StatusUnauthorized, "Akun Google tidak memiliki email terverifikasi")
+		return
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	if !emailValid(email) || utf8.RuneCountInString(email) > 255 {
+		utils.Error(c, http.StatusUnauthorized, "Email akun Google tidak valid")
+		return
+	}
+
+	nama, _ := payload.Claims["name"].(string)
+	nama = strings.TrimSpace(nama)
+	if nama == "" {
+		nama = strings.SplitN(email, "@", 2)[0]
+	}
+	if namaRune := []rune(nama); len(namaRune) > 150 {
+		nama = string(namaRune[:150])
+	}
+
+	var pengguna models.Pengguna
+	err = config.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Where("email = ?", email).First(&pengguna).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			rawPassword := make([]byte, 32)
+			if _, err := rand.Read(rawPassword); err != nil {
+				return err
+			}
+			passwordHash, err := utils.HashPassword(base64.RawURLEncoding.EncodeToString(rawPassword))
+			if err != nil {
+				return err
+			}
+
+			pengguna = models.Pengguna{
+				Nama:       nama,
+				Email:      email,
+				Password:   passwordHash,
+				Role:       models.RolWarga,
+				StatusAkun: models.StatusAkunAktif,
+				CreatedAt:  time.Now(),
+			}
+			if err := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "email"}},
+				DoNothing: true,
+			}).Create(&pengguna).Error; err != nil {
+				return err
+			}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("email = ?", email).First(&pengguna).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		} else if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&pengguna, "id_pengguna = ?", pengguna.IDPengguna).Error; err != nil {
+			return err
+		}
+
+		if pengguna.Role != models.RolWarga {
+			return errGoogleRoleNotAllowed
+		}
+		switch pengguna.StatusAkun {
+		case models.StatusAkunAktif:
+			return nil
+		case models.StatusAkunBelumVerifikasi:
+			if err := tx.Model(&pengguna).Update("status_akun", models.StatusAkunAktif).Error; err != nil {
+				return err
+			}
+			pengguna.StatusAkun = models.StatusAkunAktif
+			return nil
+		default:
+			return errGoogleAccountBlocked
+		}
+	})
+	if errors.Is(err, errGoogleRoleNotAllowed) {
+		utils.Error(c, http.StatusForbidden, "Login Google hanya tersedia untuk akun warga")
+		return
+	}
+	if errors.Is(err, errGoogleAccountBlocked) {
+		utils.Error(c, http.StatusForbidden, "Akun dinonaktifkan oleh admin")
+		return
+	}
+	if err != nil {
+		utils.Error(c, http.StatusInternalServerError, "Gagal memproses login Google")
+		return
+	}
+
+	kirimTokenLogin(c, pengguna)
+}
+
+func kirimTokenLogin(c *gin.Context, pengguna models.Pengguna) {
 	token, err := utils.GenerateToken(pengguna.IDPengguna, pengguna.Role)
 	if err != nil {
 		utils.Error(c, http.StatusInternalServerError, "Gagal membuat token autentikasi")

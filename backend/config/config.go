@@ -32,6 +32,7 @@ type Config struct {
 	AdminPassword    string
 	CamatEmail       string
 	CamatPassword    string
+	GoogleClientID   string
 }
 
 var Cfg *Config
@@ -207,6 +208,7 @@ func Load() error {
 		AdminPassword:    adminPassword,
 		CamatEmail:       camatEmail,
 		CamatPassword:    camatPassword,
+		GoogleClientID:   optionalString("GOOGLE_CLIENT_ID", ""),
 	}
 	return nil
 }

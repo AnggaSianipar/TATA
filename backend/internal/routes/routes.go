@@ -39,6 +39,7 @@ func Setup() *gin.Engine {
 	auth.POST("/verifikasi-otp", handlers.VerifikasiOTP)
 	auth.POST("/kirim-ulang-otp", handlers.KirimUlangOTP)
 	auth.POST("/login", handlers.Login)
+	auth.POST("/google", handlers.LoginGoogle)
 	auth.GET("/me", middleware.AuthRequired(), handlers.Me)
 
 	laporan := api.Group("/laporan")

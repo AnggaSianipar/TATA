@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Button } from "@/components/ui/Button";
 import { VILLAGES } from "@/data/options";
 
@@ -121,6 +122,13 @@ export default function RegisterPage() {
           </a>
         </p>
       </form>
+
+      <div className="mt-6 flex items-center gap-3 text-sm text-slate-500">
+        <span className="h-px flex-1 bg-slate-200" />
+        <span>atau daftar cepat</span>
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <GoogleSignInButton />
     </AuthShell>
   );
 }

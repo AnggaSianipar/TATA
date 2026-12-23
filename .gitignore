@@ -1,5 +1,7 @@
 .env
 .env.*
+!.env.example
 *.exe
 *.log
 .DS_Store
+.env.local
