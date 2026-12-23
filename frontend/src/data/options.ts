@@ -2,10 +2,7 @@
 export const VILLAGES = [
   "Gurgur Aek Raja",
   "Lintong Nihuta",
-  "Lumban Rau",
   "Meat",
-  "Sibuea",
-  "Tampahan",
   "Tangga Batu Barat",
   "Tangga Batu Timur",
   "Tarabunga",
