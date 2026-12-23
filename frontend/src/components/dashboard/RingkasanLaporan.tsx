@@ -10,6 +10,7 @@ const API_BASE_URL =
 export type KartuRingkasan = {
   label: string;
   status: string;
+  statuses?: string[];
 };
 
 type Props = {
@@ -27,16 +28,26 @@ export function RingkasanLaporan({ base, cards }: Props) {
 
     cards.forEach(async (card) => {
       try {
-        const params = new URLSearchParams({
-          status: card.status,
-          page: "1",
-          limit: "1",
-        });
-        const res = await fetch(`${API_BASE_URL}/${base}/laporan?${params}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const json = await res.json().catch(() => null);
-        const total = res.ok ? Number(json?.data?.total ?? 0) : null;
+        const totalsByStatus = await Promise.all(
+          (card.statuses ?? [card.status]).map(async (status) => {
+            const params = new URLSearchParams({
+              status,
+              page: "1",
+              limit: "1",
+            });
+            const res = await fetch(`${API_BASE_URL}/${base}/laporan?${params}`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const json = await res.json().catch(() => null);
+            return res.ok ? Number(json?.data?.total ?? 0) : null;
+          }),
+        );
+        const total = totalsByStatus.some((value) => value === null)
+          ? null
+          : totalsByStatus.reduce<number>(
+              (sum, value) => sum + (value ?? 0),
+              0,
+            );
         setTotals((prev) => ({ ...prev, [card.status]: total }));
       } catch {
         setTotals((prev) => ({ ...prev, [card.status]: null }));
