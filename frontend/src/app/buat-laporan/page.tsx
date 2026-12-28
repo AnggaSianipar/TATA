@@ -4,6 +4,9 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, MouseEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import "leaflet/dist/leaflet.css";
+
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -11,9 +14,11 @@ import { Card } from "@/components/ui/Card";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
 
+const MapPicker = dynamic(() => import("./MapPicker"), {
+  ssr: false,
+});
+
 type MapPoint = {
-  x: number;
-  y: number;
   lat: string;
   lng: string;
 };
@@ -69,24 +74,15 @@ export default function BuatLaporanPage() {
 
   const isComplete = Boolean(
     village &&
-      category &&
-      landmark.trim() &&
-      description.trim() &&
-      files.length &&
-      point &&
-      confirmed,
+    category &&
+    landmark.trim() &&
+    description.trim() &&
+    files.length &&
+    point &&
+    confirmed
   );
 
-  function setMapPoint(event: MouseEvent<HTMLDivElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    const latitude = (2.375 - (y / bounds.height) * 0.06).toFixed(4);
-    const longitude = (99.09 + (x / bounds.width) * 0.08).toFixed(4);
-
-    setPoint({ x, y, lat: latitude, lng: longitude });
-  }
-
+  // Mengambil lokasi GPS perangkat
   function useGps() {
     if (!navigator.geolocation) {
       window.alert("Perangkat tidak mendukung GPS.");
@@ -94,15 +90,17 @@ export default function BuatLaporanPage() {
     }
 
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) =>
+      ({ coords }) => {
         setPoint({
-          x: 0,
-          y: 0,
-          lat: coords.latitude.toFixed(4),
-          lng: coords.longitude.toFixed(4),
-        }),
-      () =>
-        window.alert("Lokasi tidak dapat diakses. Silakan tandai titik di peta."),
+          lat: coords.latitude.toFixed(7),
+          lng: coords.longitude.toFixed(7),
+        });
+      },
+      () => {
+        window.alert(
+          "Lokasi tidak dapat diakses. Silakan tandai lokasi pada peta."
+        );
+      }
     );
   }
 
@@ -158,6 +156,7 @@ export default function BuatLaporanPage() {
         >
           ← Beranda
         </a>
+
         <div className="mt-2">
           <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
             Buat laporan
@@ -277,29 +276,36 @@ export default function BuatLaporanPage() {
                 >
                   ▧
                 </span>
+
                 <span className="font-semibold">Tarik foto ke sini</span>
+
                 <span className="mt-1 text-sm text-slate-600">
                   JPG atau PNG, maksimal 10 MB per foto, hingga 5 foto
                 </span>
+
                 <span className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">
                   Pilih dari galeri atau kamera
                 </span>
+
                 <input
                   className="sr-only"
                   type="file"
                   accept="image/jpeg,image/png"
                   multiple
                   onChange={(event) =>
-                    setFiles(Array.from(event.target.files ?? []).slice(0, 5))
+                    setFiles(
+                      Array.from(event.target.files ?? []).slice(0, 5)
+                    )
                   }
                 />
                 <span className="mt-3 text-sm text-toba" aria-live="polite">
                   {files.length
                     ? `${files.length} foto dipilih: ${files
-                        .map((file) => file.name)
-                        .join(", ")}`
+                      .map((file) => file.name)
+                      .join(", ")}`
                     : ""}
                 </span>
+
               </label>
             </FormSection>
 
@@ -308,11 +314,49 @@ export default function BuatLaporanPage() {
               title="Tandai titik lokasi"
               description="Ketuk peta tepat di lokasi kerusakan, atau gunakan GPS ponsel Anda."
             >
-              <MapSelector
-                point={point}
-                onMapClick={setMapPoint}
-                onUseGps={useGps}
-              />
+              <div className="mt-5 overflow-hidden rounded-xl">
+
+                <MapPicker
+                  selectedPosition={
+                    point
+                      ? [Number(point.lat), Number(point.lng)]
+                      : null
+                  }
+                  onLocationSelect={(lat, lng) => {
+                    setPoint({
+                      lat: lat.toFixed(7),
+                      lng: lng.toFixed(7),
+                    });
+                  }}
+                />
+
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
+                <dl className="flex gap-6">
+                  <div>
+                    <dt className="text-sm text-slate-600">Latitude</dt>
+                    <dd className="font-mono font-bold">
+                      {point?.lat ?? "—"}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-sm text-slate-600">Longitude</dt>
+                    <dd className="font-mono font-bold">
+                      {point?.lng ?? "—"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={useGps}
+                >
+                  ⌖ Gunakan lokasi saya
+                </Button>
+              </div>
             </FormSection>
           </div>
 
@@ -332,102 +376,6 @@ export default function BuatLaporanPage() {
         </form>
       </main>
     </DashboardShell>
-  );
-}
-
-function MapSelector({
-  point,
-  onMapClick,
-  onUseGps,
-}: {
-  point: MapPoint | null;
-  onMapClick: (event: MouseEvent<HTMLDivElement>) => void;
-  onUseGps: () => void;
-}) {
-  return (
-    <>
-      <div
-        className="relative mt-5 h-96 cursor-crosshair overflow-hidden rounded-xl border border-slate-200 bg-[#e7eee6] bg-[linear-gradient(#cfe3d2_1px,transparent_1px),linear-gradient(90deg,#cfe3d2_1px,transparent_1px)] bg-[size:32px_32px]"
-        onClick={onMapClick}
-        role="application"
-        aria-label="Peta interaktif"
-      >
-        <span className="absolute left-12 top-7 font-display text-sm text-sky-700/70">
-          Danau Toba
-        </span>
-        <span className="absolute left-[17%] top-[20%] text-xs font-semibold text-slate-600">
-          Meat
-        </span>
-        <span className="absolute left-[30%] top-[31%] text-xs font-semibold text-slate-600">
-          Gurgur Aek Raja
-        </span>
-        <span className="absolute left-[35%] top-[62%] text-xs font-semibold text-slate-600">
-          Lumban Rau
-        </span>
-        <span className="absolute left-[52%] top-1/2 text-xs font-semibold text-slate-600">
-          Lintong Nihuta
-        </span>
-        <span className="absolute left-[68%] top-[78%] text-xs font-semibold text-slate-600">
-          Tampahan
-        </span>
-        <span className="absolute left-[80%] top-[40%] text-xs font-semibold text-slate-600">
-          Sibuea
-        </span>
-
-        {!point && (
-          <span className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-center text-sm font-semibold text-deep shadow">
-            Ketuk peta untuk menandai lokasi kerusakan
-          </span>
-        )}
-        {point && point.x !== 0 && (
-          <span
-            className="absolute h-7 w-5 -translate-x-1/2 -translate-y-full rounded-full bg-ulos text-center text-white shadow"
-            style={{ left: point.x, top: point.y }}
-          >
-            ●
-          </span>
-        )}
-
-        <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <button
-            type="button"
-            className="grid h-11 w-11 place-items-center text-xl"
-            onClick={(event) => event.stopPropagation()}
-            aria-label="Perbesar peta"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="grid h-11 w-11 place-items-center border-t border-slate-200 text-xl"
-            onClick={(event) => event.stopPropagation()}
-            aria-label="Perkecil peta"
-          >
-            −
-          </button>
-        </div>
-
-        <span className="absolute bottom-2 right-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-slate-600">
-          Area Google Maps · Kec. Tampahan
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-3">
-        <dl className="flex gap-6">
-          <div>
-            <dt className="text-sm text-slate-600">Latitude</dt>
-            <dd className="font-mono font-bold">{point?.lat ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-slate-600">Longitude</dt>
-            <dd className="font-mono font-bold">{point?.lng ?? "—"}</dd>
-          </div>
-        </dl>
-        <Button type="button" variant="secondary" onClick={onUseGps}>
-          ⌖ Gunakan lokasi saya
-        </Button>
-      </div>
-    </>
   );
 }
 
@@ -457,7 +405,10 @@ function ReportSummary({
   onConfirmationChange: (confirmed: boolean) => void;
 }) {
   const checklist = [
-    { label: "Desa dan jenis kerusakan", complete: Boolean(village && category) },
+    {
+      label: "Desa dan jenis kerusakan",
+      complete: Boolean(village && category),
+    },
     {
       label: "Patokan dan deskripsi",
       complete: Boolean(landmark.trim() && description.trim()),
@@ -471,20 +422,19 @@ function ReportSummary({
       <h2 className="font-display text-lg font-semibold text-deep">
         Ringkasan
       </h2>
+
       <ul className="mt-4 flex flex-col gap-3 text-[15px] text-slate-600">
         {checklist.map((item) => (
           <li
             key={item.label}
-            className={`flex items-center gap-3 ${
-              item.complete ? "text-ink" : ""
-            }`}
+            className={`flex items-center gap-3 ${item.complete ? "text-ink" : ""
+              }`}
           >
             <span
-              className={`grid h-6 w-6 place-items-center rounded-full border ${
-                item.complete
+              className={`grid h-6 w-6 place-items-center rounded-full border ${item.complete
                   ? "border-toba bg-toba text-white"
                   : "border-slate-300"
-              }`}
+                }`}
             >
               {item.complete ? "✓" : ""}
             </span>
@@ -498,9 +448,12 @@ function ReportSummary({
           type="checkbox"
           className="mt-1 h-5 w-5 accent-toba"
           checked={confirmed}
-          onChange={(event) => onConfirmationChange(event.target.checked)}
+          onChange={(event) =>
+            onConfirmationChange(event.target.checked)
+          }
           required
         />
+
         <span>
           <span className="block font-semibold">Laporan ini benar</span>
           <span className="block text-sm text-slate-600">
@@ -522,6 +475,7 @@ function ReportSummary({
       >
         {submitting ? "Mengirim..." : "Kirim laporan"}
       </Button>
+
       <p className="mt-3 text-center text-sm text-slate-600">
         Nomor tiket terbit otomatis setelah dikirim.
       </p>
@@ -546,6 +500,7 @@ function FormSection({
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-toba font-display text-sm font-semibold text-white">
           {number}
         </span>
+
         <div>
           <h2 className="font-display text-lg font-semibold text-deep">
             {title}
@@ -553,6 +508,7 @@ function FormSection({
           <p className="text-[15px] text-slate-600">{description}</p>
         </div>
       </div>
+
       {children}
     </section>
   );
@@ -571,14 +527,16 @@ function Field({
 }) {
   return (
     <label
-      className={`flex flex-col gap-1.5 text-[15px] font-semibold ${
-        full ? "sm:col-span-2" : ""
-      }`}
+      className={`flex flex-col gap-1.5 text-[15px] font-semibold ${full ? "sm:col-span-2" : ""
+        }`}
     >
       {label}
       {children}
+
       {hint && (
-        <span className="text-sm font-normal text-slate-600">{hint}</span>
+        <span className="text-sm font-normal text-slate-600">
+          {hint}
+        </span>
       )}
     </label>
   );
