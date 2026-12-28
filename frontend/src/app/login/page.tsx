@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Button } from "@/components/ui/Button";
 
 const API_BASE_URL = (
@@ -158,6 +159,13 @@ export default function LoginPage() {
         <Button type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? "Memproses..." : "Masuk"}
         </Button>
+
+        <div className="flex items-center gap-3 text-sm text-slate-500">
+          <span className="h-px flex-1 bg-slate-200" />
+          <span>atau</span>
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+        <GoogleSignInButton />
 
         <p className="text-center text-[15px] text-slate-600">
           Belum punya akun?{" "}
