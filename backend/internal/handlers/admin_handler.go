@@ -273,7 +273,13 @@ func BuatPenggunaAdmin(c *gin.Context) {
 		IDDesa:     idDesa,
 		CreatedAt:  time.Now(),
 	}
-	if err := config.DB.Create(&pengguna).Error; err != nil {
+	err = config.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&pengguna).Error; err != nil {
+			return err
+		}
+		return models.BuatNotifikasiLaporanTertunda(tx, &pengguna)
+	})
+	if err != nil {
 		if isUniqueViolation(err) {
 			utils.Error(c, http.StatusConflict, "Email sudah terdaftar")
 			return
