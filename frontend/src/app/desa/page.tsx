@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { RingkasanLaporan } from "@/components/dashboard/RingkasanLaporan";
+import { LocationMap } from "@/components/map/LocationMap";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
@@ -152,6 +153,69 @@ export default function DesaPage() {
       cancelled = true;
     };
   }, [status]);
+
+  useEffect(() => {
+    const parameterLaporan = new URLSearchParams(window.location.search).get("laporan");
+    if (!parameterLaporan) return;
+    const idLaporan = Number(parameterLaporan);
+    if (!Number.isSafeInteger(idLaporan) || idLaporan <= 0) {
+      void Promise.resolve().then(() =>
+        setError("Tautan notifikasi tidak memuat ID laporan yang valid."),
+      );
+      window.history.replaceState({}, "", window.location.pathname);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    async function bukaLaporan() {
+      setDetailLoading(true);
+      const token = sessionStorage.getItem("tata_token");
+      if (!token) {
+        setError("Sesi login tidak ditemukan. Silakan login ulang.");
+        setDetailLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/petugas-desa/laporan/${idLaporan}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+        const json = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(json?.message ?? "Laporan dari notifikasi tidak dapat dibuka.");
+        }
+        if (!cancelled) setSelected(json?.data ?? null);
+      } catch (caughtError) {
+        if (
+          caughtError instanceof DOMException &&
+          caughtError.name === "AbortError"
+        ) {
+          return;
+        }
+        if (!cancelled) {
+          setError(
+            caughtError instanceof Error
+              ? caughtError.message
+              : "Tidak dapat membuka laporan dari notifikasi.",
+          );
+        }
+      } finally {
+        if (!cancelled) setDetailLoading(false);
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
+
+    void Promise.resolve().then(bukaLaporan);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, []);
 
   const namaJenis = (kode: string) => labelJenis[kode] ?? kode;
 
@@ -525,9 +589,10 @@ function DetailLaporanDesa({
                 <p className="mt-1 text-sm text-slate-600">
                   Pratinjau area laporan dan koordinat yang dikirim warga.
                 </p>
-                <PetaLokasi
+                <LocationMap
                   latitude={laporan.latitude}
                   longitude={laporan.longitude}
+                  title={`Peta lokasi laporan ${laporan.nomor_tiket}`}
                 />
               </Card>
 
@@ -749,93 +814,5 @@ function InfoLaporan({
       <dt className="text-sm text-slate-600">{label}</dt>
       <dd className="font-semibold">{children}</dd>
     </div>
-  );
-}
-
-function PetaLokasi({
-  latitude,
-  longitude,
-}: {
-  latitude: number;
-  longitude: number;
-}) {
-  // Marker mengikuti rentang koordinat yang dipakai oleh pemilih lokasi laporan.
-  const left = Math.min(92, Math.max(8, ((longitude - 99.09) / 0.08) * 100));
-  const top = Math.min(88, Math.max(12, ((2.375 - latitude) / 0.06) * 100));
-
-  return (
-    <>
-      <div
-        className="relative mt-4 h-64 overflow-hidden rounded-xl border border-slate-200 bg-mist"
-        role="img"
-        aria-label={`Pratinjau lokasi laporan pada koordinat ${latitude}, ${longitude}`}
-      >
-        <svg
-          viewBox="0 0 800 280"
-          preserveAspectRatio="none"
-          className="absolute inset-0 h-full w-full"
-          aria-hidden="true"
-        >
-          <path
-            d="M0 0h210c-22 52-14 90 14 128 35 48 30 92-8 152H0z"
-            fill="var(--color-toba)"
-            fillOpacity=".08"
-          />
-          <path
-            d="M-20 220C140 164 230 254 365 184S604 110 830 166"
-            fill="none"
-            stroke="white"
-            strokeWidth="24"
-          />
-          <path
-            d="M-20 220C140 164 230 254 365 184S604 110 830 166"
-            fill="none"
-            stroke="var(--color-deep)"
-            strokeOpacity=".12"
-            strokeWidth="2"
-          />
-          <path
-            d="M100 -20c80 82 110 130 210 145s150 50 235 175"
-            fill="none"
-            stroke="white"
-            strokeWidth="13"
-          />
-          <path
-            d="M160 300c72-88 162-128 284-146s207-5 380-105"
-            fill="none"
-            stroke="white"
-            strokeWidth="9"
-          />
-          <path
-            d="M270 0c-10 68 18 105 93 131s97 57 112 149"
-            fill="none"
-            stroke="var(--color-toba)"
-            strokeOpacity=".12"
-            strokeWidth="3"
-          />
-        </svg>
-        <span className="absolute left-[27%] top-[25%] text-xs font-semibold text-deep/70">
-          Gurgur Aek Raja
-        </span>
-        <span className="absolute left-[62%] top-[67%] text-xs font-semibold text-deep/70">
-          Tampahan
-        </span>
-        <span
-          className="absolute -translate-x-1/2 -translate-y-1/2"
-          style={{ left: `${left}%`, top: `${top}%` }}
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-full border-4 border-white bg-ulos font-bold text-white shadow">
-            •
-          </span>
-        </span>
-        <span className="absolute bottom-2 right-2 rounded bg-white/90 px-2 py-1 text-xs font-semibold text-deep">
-          Titik laporan
-        </span>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-        <InfoLaporan label="Latitude">{latitude.toFixed(4)}</InfoLaporan>
-        <InfoLaporan label="Longitude">{longitude.toFixed(4)}</InfoLaporan>
-      </dl>
-    </>
   );
 }
