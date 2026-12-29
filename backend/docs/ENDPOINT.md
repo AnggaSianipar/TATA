@@ -38,6 +38,18 @@ Endpoint daftar menerima `page` dan `limit` (default 1 dan 10, maksimum limit
 | POST | `/auth/login` | Publik | Login |
 | POST | `/auth/google` | Publik | Login atau buat akun warga dengan Google |
 | GET | `/auth/me` | Semua peran | Profil pengguna aktif |
+| PATCH | `/auth/me` | Semua peran | Perbarui nama dan nomor HP; warga juga dapat memperbarui desa |
+| GET | `/notifikasi` | Semua peran | 20 notifikasi terbaru dan jumlah yang belum dibaca |
+| PATCH | `/notifikasi/:id/dibaca` | Semua peran | Tandai notifikasi milik sendiri sudah dibaca |
+| PATCH | `/notifikasi/dibaca-semua` | Semua peran | Tandai semua notifikasi milik sendiri sudah dibaca |
+
+Notifikasi dikirim ke admin saat laporan baru dibuat, ke perangkat desa yang
+ditugaskan saat laporan divalidasi, ke camat saat laporan diteruskan, dan ke
+pemilik laporan saat statusnya berubah. Skema untuk nomor HP dan notifikasi
+diperbarui secara idempoten saat backend dimulai; `database/schema.sql` juga
+memuat struktur tersebut untuk instalasi baru. Akun pemerintah baru menerima
+notifikasi laporan aktif sesuai tugasnya, sedangkan laporan aktif lama diisi
+satu kali saat fitur notifikasi pertama kali dijalankan.
 
 Registrasi menerima JSON:
 
@@ -54,6 +66,10 @@ Verifikasi OTP menerima `{"email":"warga@example.com","kode":"123456"}`.
 Kirim ulang OTP menerima `{"email":"warga@example.com"}`. Login menerima
 `{"email":"warga@example.com","password":"password-minimal-8"}` dan sukses
 mengembalikan token JWT serta ringkasan pengguna.
+
+Perubahan profil menerima `{"nama":"Nama Baru","nomor_hp":"081234567890"}`.
+Akun warga juga mengirim `id_desa`; penempatan akun perangkat desa tidak dapat
+diubah dari profil dan tetap dikendalikan admin.
 
 Login Google menerima `{"id_token":"<credential Google>"}` dan mengembalikan
 token JWT aplikasi TATA. Server hanya menerima token untuk `GOOGLE_CLIENT_ID`
@@ -92,7 +108,9 @@ Jenis kerusakan dikembalikan sebagai kelompok dengan daftar `jenis`; parameter
 `jenis_kerusakan`, `deskripsi_kerusakan`, `tujuan_laporan`, `id_desa`,
 `latitude`, `longitude`, dan 1–5 file pada field `foto`. Foto harus JPG, JPEG,
 atau PNG; ukuran maksimum tiap file mengikuti `MAX_UPLOAD_MB`. Untuk jenis
-`lainnya`, deskripsi wajib minimal 20 karakter.
+`lainnya`, deskripsi wajib minimal 20 karakter. `id_desa` harus sama dengan desa
+yang tersimpan pada profil warga; admin memvalidasi laporan baru, lalu sistem
+meneruskannya hanya ke akun perangkat desa yang ditetapkan untuk desa tersebut.
 
 ## Admin
 
@@ -112,7 +130,8 @@ alasan, misalnya `{"valid":false,"alasan":"Foto tidak sesuai laporan"}`.
 Pembuatan pengguna menerima `nama`, `email`, `password`, `role`, dan
 `id_desa`. Perangkat desa wajib memiliki `id_desa`; camat harus memakai
 `"id_desa": null`. Perubahan status menerima `status_akun` (`aktif` atau
-`nonaktif`) dan `alasan`.
+`nonaktif`) dan `alasan`. Akun perangkat desa dibuat admin melalui endpoint ini
+dengan memilih desa penugasannya.
 
 ## Perangkat desa
 

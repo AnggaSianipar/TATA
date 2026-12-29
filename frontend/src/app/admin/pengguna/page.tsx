@@ -1,13 +1,21 @@
 "use client";
 
-// Halaman pengguna admin: daftar akun dari API dengan filter role dan pencarian (hanya tampilan, belum ubah status).
+// Halaman pengguna admin: membuat akun pemerintah dan mengelola daftar pengguna.
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
 const LIMIT = 20;
+const ROLE_PEMERINTAH = [
+  { value: "perangkat_desa", label: "Perangkat desa" },
+  { value: "camat", label: "Camat" },
+];
+
+type Desa = { id_desa: number; nama_desa: string };
 
 const ROLE_OPTIONS = [
   { value: "", label: "Semua peran" },
@@ -50,6 +58,7 @@ function formatTanggal(iso: string) {
 
 export default function AdminPenggunaPage() {
   const [items, setItems] = useState<Pengguna[]>([]);
+  const [desaList, setDesaList] = useState<Desa[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [role, setRole] = useState("");
@@ -57,6 +66,45 @@ export default function AdminPenggunaPage() {
   const [cari, setCari] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [namaBaru, setNamaBaru] = useState("");
+  const [emailBaru, setEmailBaru] = useState("");
+  const [passwordBaru, setPasswordBaru] = useState("");
+  const [roleBaru, setRoleBaru] = useState("perangkat_desa");
+  const [desaBaru, setDesaBaru] = useState("");
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [errorForm, setErrorForm] = useState("");
+  const [noticeForm, setNoticeForm] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function muatDesa() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/desa`);
+        const json = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(json?.message ?? "Daftar desa tidak dapat dimuat.");
+        }
+        if (!cancelled) {
+          setDesaList(Array.isArray(json?.data) ? json.data : []);
+        }
+      } catch (caughtError) {
+        if (!cancelled) {
+          setErrorForm(
+            caughtError instanceof Error
+              ? caughtError.message
+              : "Daftar desa tidak dapat dimuat.",
+          );
+        }
+      }
+    }
+
+    void muatDesa();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Pencarian ditunda sedikit supaya tidak mengirim request setiap huruf.
   useEffect(() => {
@@ -104,7 +152,68 @@ export default function AdminPenggunaPage() {
       }
     }
     muat();
-  }, [page, role, cari]);
+  }, [page, role, cari, refreshVersion]);
+
+  async function buatAkunPemerintah(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = sessionStorage.getItem("tata_token");
+    if (!token) {
+      setErrorForm("Sesi login tidak ditemukan. Silakan login ulang.");
+      return;
+    }
+    if (roleBaru === "perangkat_desa" && !desaBaru) {
+      setErrorForm("Pilih desa untuk akun perangkat desa.");
+      return;
+    }
+
+    setMenyimpan(true);
+    setErrorForm("");
+    setNoticeForm("");
+    try {
+      const payload: {
+        nama: string;
+        email: string;
+        password: string;
+        role: string;
+        id_desa?: number;
+      } = {
+        nama: namaBaru.trim(),
+        email: emailBaru.trim(),
+        password: passwordBaru,
+        role: roleBaru,
+      };
+      if (roleBaru === "perangkat_desa") payload.id_desa = Number(desaBaru);
+
+      const response = await fetch(`${API_BASE_URL}/admin/pengguna`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        setErrorForm(json?.message ?? "Akun pemerintah gagal dibuat.");
+        return;
+      }
+
+      setNoticeForm(`Akun ${namaBaru.trim()} berhasil dibuat.`);
+      setNamaBaru("");
+      setEmailBaru("");
+      setPasswordBaru("");
+      setDesaBaru("");
+      setRole(roleBaru);
+      setPage(1);
+      setQuery("");
+      setCari("");
+      setRefreshVersion((version) => version + 1);
+    } catch {
+      setErrorForm("Tidak dapat terhubung ke server. Akun belum dibuat.");
+    } finally {
+      setMenyimpan(false);
+    }
+  }
 
   const totalHalaman = Math.max(1, Math.ceil(total / LIMIT));
 
@@ -119,6 +228,106 @@ export default function AdminPenggunaPage() {
             {total} akun terdaftar.
           </p>
         </div>
+
+        <Card className="mt-6 p-5">
+          <h2 className="font-display text-lg font-semibold text-deep">
+            Buat akun pemerintah
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Tetapkan akun perangkat desa ke desa yang menjadi wilayah tugasnya.
+          </p>
+          {errorForm && (
+            <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+              {errorForm}
+            </p>
+          )}
+          {noticeForm && (
+            <p className="mt-4 rounded-lg bg-green-100 p-3 text-sm text-green-800" role="status">
+              {noticeForm}
+            </p>
+          )}
+          <form
+            className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            onSubmit={buatAkunPemerintah}
+          >
+            <label className="flex flex-col gap-1.5 text-sm font-semibold">
+              Nama lengkap
+              <input
+                className="form-input"
+                value={namaBaru}
+                onChange={(event) => setNamaBaru(event.target.value)}
+                maxLength={150}
+                required
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-semibold">
+              Email akun
+              <input
+                className="form-input"
+                type="email"
+                value={emailBaru}
+                onChange={(event) => setEmailBaru(event.target.value)}
+                required
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-semibold">
+              Kata sandi awal
+              <input
+                className="form-input"
+                type="password"
+                value={passwordBaru}
+                onChange={(event) => setPasswordBaru(event.target.value)}
+                minLength={8}
+                required
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-semibold">
+              Peran
+              <select
+                className="form-input"
+                value={roleBaru}
+                onChange={(event) => setRoleBaru(event.target.value)}
+              >
+                {ROLE_PEMERINTAH.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {roleBaru === "perangkat_desa" && (
+              <label className="flex flex-col gap-1.5 text-sm font-semibold">
+                Desa tugas
+                <select
+                  className="form-input"
+                  value={desaBaru}
+                  onChange={(event) => setDesaBaru(event.target.value)}
+                  required
+                >
+                  <option value="" disabled>
+                    Pilih desa
+                  </option>
+                  {desaList.map((desa) => (
+                    <option key={desa.id_desa} value={desa.id_desa}>
+                      {desa.nama_desa}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="flex items-end">
+              <Button
+                type="submit"
+                disabled={
+                  menyimpan ||
+                  (roleBaru === "perangkat_desa" && desaList.length === 0)
+                }
+              >
+                {menyimpan ? "Membuat akun..." : "Buat akun"}
+              </Button>
+            </div>
+          </form>
+        </Card>
 
         <div className="mt-6 grid gap-3 md:grid-cols-[1fr_220px]">
           <input
