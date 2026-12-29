@@ -58,6 +58,29 @@ func TestBuatDanDaftarLaporanWarga(t *testing.T) {
 	require.Contains(t, listResponse.Body.String(), `"items"`)
 }
 
+func TestWargaTidakDapatMengirimLaporanKeDesaLain(t *testing.T) {
+	prepareTest(t)
+
+	idDesaAkun := testDesaID(t)
+	var desaLain models.Desa
+	require.NoError(t, config.DB.Where("id_desa <> ?", idDesaAkun).First(&desaLain).Error)
+	pengguna, _ := createTestUser(t, models.RolWarga, models.StatusAkunAktif, &idDesaAkun)
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.WriteField("id_desa", strconv.FormatUint(uint64(desaLain.IDDesa), 10)))
+	require.NoError(t, writer.Close())
+
+	request := httptest.NewRequest(http.MethodPost, "/api/laporan", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.Header.Set("Authorization", "Bearer "+tokenTestUser(t, pengguna))
+	response := httptest.NewRecorder()
+	testRouter.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusForbidden, response.Code)
+	require.Contains(t, response.Body.String(), "desa yang terdaftar pada profil akun")
+}
+
 func TestDetailLaporanHanyaUntukPemilik(t *testing.T) {
 	prepareTest(t)
 

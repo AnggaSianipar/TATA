@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,6 +13,34 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestAdminDapatMembuatAkunPetugasUntukDesaTertentu(t *testing.T) {
+	prepareTest(t)
+
+	admin, _ := createTestUser(t, models.RolAdmin, models.StatusAkunAktif, nil)
+	idDesa := testDesaID(t)
+	payload, err := json.Marshal(map[string]any{
+		"nama":     "Petugas Desa Baru",
+		"email":    "petugas-baru@example.com",
+		"password": "password-awal-123",
+		"role":     models.RolPerangkatDesa,
+		"id_desa":  idDesa,
+	})
+	require.NoError(t, err)
+
+	response := kirimRequest(
+		http.MethodPost,
+		"/api/admin/pengguna",
+		bytes.NewReader(payload),
+		tokenTestUser(t, admin),
+	)
+	require.Equal(t, http.StatusCreated, response.Code)
+
+	var petugas models.Pengguna
+	require.NoError(t, config.DB.Where("email = ?", "petugas-baru@example.com").First(&petugas).Error)
+	require.Equal(t, models.RolPerangkatDesa, petugas.Role)
+	require.Equal(t, idDesa, *petugas.IDDesa)
+}
 
 func TestAdminMemvalidasiFotoLaporan(t *testing.T) {
 	prepareTest(t)

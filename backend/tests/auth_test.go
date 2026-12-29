@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"TATA-backend/config"
@@ -39,6 +40,56 @@ func TestLoginDanMe(t *testing.T) {
 	require.Equal(t, http.StatusOK, responseMe.Code)
 	assertJSONStatus(t, responseMe, "success")
 	require.NotContains(t, responseMe.Body.String(), pengguna.Password)
+}
+
+func TestUbahProfilWargaMenyimpanNamaTeleponDanDesa(t *testing.T) {
+	prepareTest(t)
+
+	idDesa := testDesaID(t)
+	var desaLain models.Desa
+	require.NoError(t, config.DB.Where("id_desa <> ?", idDesa).First(&desaLain).Error)
+	pengguna, _ := createTestUser(t, models.RolWarga, models.StatusAkunAktif, &idDesa)
+
+	payload := []byte(`{"nama":"Nama Warga Baru","nomor_hp":"081234567890","id_desa":` +
+		strconv.FormatUint(uint64(desaLain.IDDesa), 10) + `}`)
+	response := kirimRequest(
+		http.MethodPatch,
+		"/api/auth/me",
+		bytes.NewReader(payload),
+		tokenTestUser(t, pengguna),
+	)
+	require.Equal(t, http.StatusOK, response.Code)
+
+	var tersimpan models.Pengguna
+	require.NoError(t, config.DB.First(&tersimpan, pengguna.IDPengguna).Error)
+	require.Equal(t, "Nama Warga Baru", tersimpan.Nama)
+	require.Equal(t, "081234567890", tersimpan.NomorHP)
+	require.Equal(t, desaLain.IDDesa, *tersimpan.IDDesa)
+}
+
+func TestUbahProfilPetugasTidakDapatMenggantiDesaTugas(t *testing.T) {
+	prepareTest(t)
+
+	idDesa := testDesaID(t)
+	var desaLain models.Desa
+	require.NoError(t, config.DB.Where("id_desa <> ?", idDesa).First(&desaLain).Error)
+	petugas, _ := createTestUser(t, models.RolPerangkatDesa, models.StatusAkunAktif, &idDesa)
+	token := tokenTestUser(t, petugas)
+
+	payload := []byte(`{"nama":"Petugas Baru","nomor_hp":"081234567890"}`)
+	response := kirimRequest(http.MethodPatch, "/api/auth/me", bytes.NewReader(payload), token)
+	require.Equal(t, http.StatusOK, response.Code)
+
+	payload = []byte(`{"nama":"Petugas Palsu","nomor_hp":"081234567890","id_desa":` +
+		strconv.FormatUint(uint64(desaLain.IDDesa), 10) + `}`)
+	response = kirimRequest(http.MethodPatch, "/api/auth/me", bytes.NewReader(payload), token)
+	require.Equal(t, http.StatusForbidden, response.Code)
+
+	var tersimpan models.Pengguna
+	require.NoError(t, config.DB.First(&tersimpan, petugas.IDPengguna).Error)
+	require.Equal(t, "Petugas Baru", tersimpan.Nama)
+	require.Equal(t, "081234567890", tersimpan.NomorHP)
+	require.Equal(t, idDesa, *tersimpan.IDDesa)
 }
 
 func TestLoginMenolakAkunNonaktifDanPasswordSalah(t *testing.T) {
