@@ -1,8 +1,12 @@
 "use client";
 
 // Kerangka navigasi dashboard dengan menu yang menyesuaikan role pengguna.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { NotificationBell } from "@/components/dashboard/NotificationBell";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
 
 type DashboardRole = "warga" | "admin" | "desa" | "camat";
 type NavigationKey =
@@ -13,7 +17,9 @@ type NavigationKey =
   | "admin"
   | "pengguna"
   | "desa"
-  | "camat";
+  | "camat"
+  | "riwayat-desa"
+  | "riwayat-camat";
 
 type NavigationItem = {
   key: NavigationKey;
@@ -45,8 +51,18 @@ const ROLE_LINKS: Record<DashboardRole, NavigationItem[]> = {
     { key: "admin", label: "Laporan masuk", href: "/admin" },
     { key: "pengguna", label: "Pengguna", href: "/admin/pengguna" },
   ],
-  desa: [{ key: "desa", label: "Dashboard desa", href: "/desa" }],
-  camat: [{ key: "camat", label: "Dashboard camat", href: "/camat" }],
+  desa: [
+    { key: "desa", label: "Laporan", href: "/desa" },
+    { key: "riwayat-desa", label: "Riwayat", href: "/desa/riwayat" },
+  ],
+  camat: [
+    { key: "camat", label: "Laporan", href: "/camat" },
+    {
+      key: "riwayat-camat",
+      label: "Riwayat",
+      href: "/camat/riwayat",
+    },
+  ],
 };
 
 export function DashboardShell({
@@ -72,7 +88,7 @@ export function DashboardShell({
         onToggle={() => setCollapsed((isCollapsed) => !isCollapsed)}
       />
       <div className="flex min-w-0 flex-1 flex-col items-center">
-        <TopBar roleLabel={details.label} userName={details.name} />
+        <TopBar role={role} roleLabel={details.label} userName={details.name} />
         {children}
       </div>
     </div>
@@ -181,36 +197,106 @@ function SidebarActions({
 }
 
 function TopBar({
+  role,
   roleLabel,
   userName,
 }: {
+  role: DashboardRole;
   roleLabel: string;
   userName: string;
 }) {
+  const [tanggal, setTanggal] = useState("");
+  const [namaAkun, setNamaAkun] = useState(userName);
+  const [labelAkun, setLabelAkun] = useState(roleLabel);
+  const [errorProfil, setErrorProfil] = useState("");
+
+  useEffect(() => {
+    const perbaruiTanggal = () =>
+      setTanggal(
+        new Intl.DateTimeFormat("id-ID", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "Asia/Jakarta",
+        }).format(new Date()),
+      );
+
+    void Promise.resolve().then(perbaruiTanggal);
+    const interval = window.setInterval(perbaruiTanggal, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function muatProfilAkun() {
+      const token = sessionStorage.getItem("tata_token");
+      if (!token) {
+        if (active) setErrorProfil("Sesi login tidak ditemukan.");
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(json?.message ?? "Profil akun tidak dapat dimuat.");
+        }
+
+        const profil = json?.data;
+        if (!active || typeof profil?.nama !== "string") return;
+        setNamaAkun(profil.nama);
+        if (profil.role === "perangkat_desa") {
+          setLabelAkun(
+            `Perangkat Desa · ${profil.desa?.nama_desa ?? "Desa belum ditetapkan"}`,
+          );
+        } else if (profil.role === "warga") {
+          setLabelAkun(`Warga · ${profil.desa?.nama_desa ?? "Desa belum ditetapkan"}`);
+        } else if (profil.role === "admin") {
+          setLabelAkun("Admin Kecamatan");
+        } else if (profil.role === "camat") {
+          setLabelAkun("Camat Tampahan");
+        }
+        setErrorProfil("");
+      } catch (caughtError) {
+        if (active) {
+          setErrorProfil(
+            caughtError instanceof Error
+              ? caughtError.message
+              : "Profil akun tidak dapat dimuat.",
+          );
+        }
+      }
+    }
+
+    void Promise.resolve().then(muatProfilAkun);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <header className="sticky top-0 z-10 flex h-16 w-full items-center gap-2 border-b border-slate-200 bg-white/95 px-8 backdrop-blur max-[900px]:px-5">
       <p className="truncate text-[15px] text-slate-600 max-[900px]:hidden">
-        Sabtu, 14 November 2026 · Kecamatan Tampahan, Kabupaten Toba
+        {tanggal && `${tanggal} · `}Kecamatan Tampahan, Kabupaten Toba
       </p>
       <div className="ml-auto flex items-center gap-1">
-        <button
-          type="button"
-          className="grid h-11 w-11 place-items-center rounded-lg text-lg hover:bg-slate-100"
-          aria-label="Notifikasi"
-        >
-          ♧
-        </button>
+        <NotificationBell role={role} />
         <Link
           href="/profil"
           className="flex h-11 items-center gap-3 rounded-lg px-1.5 pr-3 text-left hover:bg-slate-100"
-          aria-label="Menu akun"
+          aria-label={errorProfil ? `Menu akun: ${errorProfil}` : "Menu akun"}
+          title={errorProfil || undefined}
         >
           <span className="grid h-9 w-9 place-items-center rounded-full bg-toba font-display text-sm font-semibold text-white">
-            {userName.charAt(0).toUpperCase()}
+            {namaAkun.charAt(0).toUpperCase()}
           </span>
           <span className="max-[600px]:hidden">
-            <span className="block text-[15px] font-semibold">{userName}</span>
-            <span className="block text-xs text-slate-600">{roleLabel}</span>
+            <span className="block text-[15px] font-semibold">{namaAkun}</span>
+            <span className="block text-xs text-slate-600">{labelAkun}</span>
           </span>
         </Link>
       </div>
@@ -237,9 +323,51 @@ function SidebarIcon({ item }: { item: NavigationKey }) {
     );
   }
 
+  if (item === "desa" || item === "beranda") {
+    return (
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/15 text-teal-50" aria-hidden="true">
+        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 10 9-7 9 7M5.5 9.5v10h13v-10M9 19.5v-6h6v6" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (item === "camat") {
+    return (
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/15 text-teal-50" aria-hidden="true">
+        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 8 9-5 9 5M4 9h16M5 9v9m4-9v9m6-9v9m4-9v9M3 20h18" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (item === "riwayat-desa" || item === "riwayat-camat") {
+    return (
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/15 text-teal-50" aria-hidden="true">
+        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" />
+          <path d="M3 3v5h5M12 7v5l4 2" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (item === "profil") {
+    return (
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/15 text-teal-50" aria-hidden="true">
+        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20v-1.5a7 7 0 0 1 14 0V20" />
+        </svg>
+      </span>
+    );
+  }
+
   return (
     <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/15 text-xs" aria-hidden="true">
-      {item === "beranda" ? "⌂" : item === "buat-laporan" ? "+" : item === "laporan-saya" ? "≡" : "○"}
+      {item === "buat-laporan" ? "+" : item === "laporan-saya" ? "≡" : "○"}
     </span>
   );
 }
