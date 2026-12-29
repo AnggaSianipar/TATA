@@ -42,6 +42,12 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+type ubahProfilRequest struct {
+	Nama    string `json:"nama"`
+	NomorHP string `json:"nomor_hp"`
+	IDDesa  *uint  `json:"id_desa"`
+}
+
 type loginGoogleRequest struct {
 	IDToken string `json:"id_token"`
 }
@@ -450,6 +456,84 @@ func kirimTokenLogin(c *gin.Context, pengguna models.Pengguna) {
 			"id_desa":     pengguna.IDDesa,
 		},
 	})
+}
+
+func UbahProfil(c *gin.Context) {
+	var request ubahProfilRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		utils.Error(c, http.StatusBadRequest, "Format perubahan profil tidak valid")
+		return
+	}
+
+	request.Nama = strings.TrimSpace(request.Nama)
+	request.NomorHP = strings.TrimSpace(request.NomorHP)
+	if request.Nama == "" || utf8.RuneCountInString(request.Nama) > 150 {
+		utils.Error(c, http.StatusBadRequest, "Nama wajib diisi dan maksimal 150 karakter")
+		return
+	}
+	jumlahDigit := 0
+	for _, karakter := range request.NomorHP {
+		switch {
+		case karakter >= '0' && karakter <= '9':
+			jumlahDigit++
+		case karakter == '+' || karakter == ' ' || karakter == '-' || karakter == '(' || karakter == ')':
+		default:
+			utils.Error(c, http.StatusBadRequest, "Nomor HP hanya boleh berisi angka dan tanda +, -, atau kurung")
+			return
+		}
+	}
+	if request.NomorHP != "" && (jumlahDigit < 10 || jumlahDigit > 15 || len(request.NomorHP) > 30) {
+		utils.Error(c, http.StatusBadRequest, "Nomor HP harus berisi 10 sampai 15 angka")
+		return
+	}
+
+	var pengguna models.Pengguna
+	if err := config.DB.First(
+		&pengguna,
+		"id_pengguna = ?",
+		middleware.IDPenggunaDariContext(c),
+	).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			utils.Error(c, http.StatusNotFound, "Akun tidak ditemukan")
+			return
+		}
+		utils.Error(c, http.StatusInternalServerError, "Gagal mengambil data akun")
+		return
+	}
+
+	perubahan := map[string]any{
+		"nama":     request.Nama,
+		"nomor_hp": request.NomorHP,
+	}
+	if pengguna.Role == models.RolWarga {
+		if request.IDDesa == nil || *request.IDDesa == 0 {
+			utils.Error(c, http.StatusBadRequest, "Desa wajib dipilih untuk akun warga")
+			return
+		}
+		var desa models.Desa
+		if err := config.DB.First(&desa, "id_desa = ?", *request.IDDesa).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				utils.Error(c, http.StatusNotFound, "Desa tidak ditemukan")
+				return
+			}
+			utils.Error(c, http.StatusInternalServerError, "Gagal memeriksa desa")
+			return
+		}
+		perubahan["id_desa"] = *request.IDDesa
+	} else if request.IDDesa != nil {
+		utils.Error(c, http.StatusForbidden, "Desa akun pemerintah hanya dapat ditetapkan oleh admin")
+		return
+	}
+
+	if err := config.DB.Model(&pengguna).Updates(perubahan).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "Gagal menyimpan perubahan profil")
+		return
+	}
+	if err := config.DB.Preload("Desa").First(&pengguna, "id_pengguna = ?", pengguna.IDPengguna).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "Profil tersimpan, tetapi gagal memuat data terbaru")
+		return
+	}
+	utils.Success(c, http.StatusOK, "Profil berhasil diperbarui", pengguna)
 }
 
 func Me(c *gin.Context) {

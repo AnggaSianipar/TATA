@@ -41,6 +41,13 @@ func Setup() *gin.Engine {
 	auth.POST("/login", handlers.Login)
 	auth.POST("/google", handlers.LoginGoogle)
 	auth.GET("/me", middleware.AuthRequired(), handlers.Me)
+	auth.PATCH("/me", middleware.AuthRequired(), handlers.UbahProfil)
+
+	notifikasi := api.Group("/notifikasi")
+	notifikasi.Use(middleware.AuthRequired())
+	notifikasi.GET("", handlers.DaftarNotifikasi)
+	notifikasi.PATCH("/dibaca-semua", handlers.TandaiSemuaNotifikasiDibaca)
+	notifikasi.PATCH("/:id/dibaca", handlers.TandaiNotifikasiDibaca)
 
 	laporan := api.Group("/laporan")
 	laporan.Use(middleware.AuthRequired(), middleware.RoleRequired(models.RolWarga))
