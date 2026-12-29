@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { LocationMap } from "@/components/map/LocationMap";
 import { Card } from "@/components/ui/Card";
 
 const API_BASE_URL =
@@ -160,6 +161,17 @@ function DetailLaporanSayaPage() {
               <div className="mt-6 border-t border-slate-100 pt-4">
                 <p className="text-sm text-slate-600">Deskripsi</p>
                 <p className="mt-1 text-[15px]">{laporan.deskripsi_kerusakan}</p>
+              </div>
+
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <h2 className="font-display text-lg font-semibold text-deep">
+                  Lokasi laporan
+                </h2>
+                <LocationMap
+                  latitude={laporan.latitude}
+                  longitude={laporan.longitude}
+                  title={`Peta lokasi laporan ${laporan.nomor_tiket}`}
+                />
               </div>
             </Card>
 

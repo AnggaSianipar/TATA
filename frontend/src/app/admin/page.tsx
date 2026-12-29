@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { RingkasanLaporan } from "@/components/dashboard/RingkasanLaporan";
+import { LocationMap } from "@/components/map/LocationMap";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge as StatusBadgeUI } from "@/components/ui/StatusBadge";
 import type { Status } from "@/components/ui/StatusBadge";
@@ -55,7 +56,11 @@ const STATUS_UI: Record<string, Status> = {
   ditolak: "ditolak",
 };
 
-type Foto = { path_foto: string };
+type Foto = {
+  path_foto: string;
+  status_validasi?: string;
+  tgl_validasi?: string | null;
+};
 type Desa = { id_desa: number; nama_desa: string };
 type Riwayat = {
   id_riwayat: number;
@@ -75,8 +80,13 @@ type Laporan = {
   longitude: number;
   tanggal_laporan: string;
   status: string;
+  tujuan_laporan?: string;
   desa?: Desa | null;
-  pelapor?: { nama: string } | null;
+  pelapor?: {
+    nama: string;
+    email?: string;
+    status_akun?: string;
+  } | null;
   foto?: Foto[] | null;
   riwayat?: Riwayat[] | null;
 };
@@ -261,13 +271,45 @@ export default function AdminPage() {
           }),
         );
 
+        let pilihan = detailLaporan[0] ?? null;
+        let errorTautan = "";
+        const parameterLaporan = new URLSearchParams(window.location.search).get("laporan");
+        if (parameterLaporan) {
+          const idTautan = Number(parameterLaporan);
+          const adaDiDaftar = detailLaporan.find(
+            (item) => item.id_laporan === idTautan,
+          );
+          if (!Number.isSafeInteger(idTautan) || idTautan <= 0) {
+            errorTautan = "Tautan notifikasi tidak memuat ID laporan yang valid.";
+          } else if (adaDiDaftar) {
+            pilihan = adaDiDaftar;
+          } else {
+            try {
+              const response = await fetch(
+                `${API_BASE_URL}/admin/laporan/${idTautan}`,
+                { headers: { Authorization: `Bearer ${token ?? ""}` } },
+              );
+              const json = await response.json().catch(() => null);
+              if (!response.ok) {
+                errorTautan =
+                  json?.message ?? "Laporan dari notifikasi tidak dapat dibuka.";
+              } else {
+                pilihan = json?.data as Laporan;
+              }
+            } catch {
+              errorTautan = "Tidak dapat terhubung untuk membuka laporan dari notifikasi.";
+            }
+          }
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+
         if (!cancelled) {
           setItems(detailLaporan);
-          setSelected(detailLaporan[0] ?? null);
+          setSelected(pilihan);
           setShowReview(false);
           setAlasan("");
           setTotal(results.reduce((sum, result) => sum + result.total, 0));
-          setError("");
+          setError(errorTautan);
         }
       } catch (caughtError) {
         if (!cancelled) {
@@ -441,6 +483,27 @@ export default function AdminPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (showReview && activeReport) {
+    return (
+      <DashboardShell active="admin" role="admin">
+        <main className="w-full max-w-[1200px] px-8 py-6 max-[900px]:px-5 max-[900px]:py-5">
+          <PemeriksaanFoto
+            laporan={activeReport}
+            namaJenis={namaJenis}
+            bisaValidasi={Boolean(bisaValidasi)}
+            busy={busy}
+            error={error}
+            notice={notice}
+            alasan={alasan}
+            onAlasanChange={setAlasan}
+            onBack={() => setShowReview(false)}
+            onValidasi={(valid) => void kirimValidasi(valid)}
+          />
+        </main>
+      </DashboardShell>
+    );
   }
 
   return (
@@ -717,85 +780,11 @@ export default function AdminPage() {
 
                   <button
                     type="button"
-                    onClick={() => setShowReview((visible) => !visible)}
+                    onClick={() => setShowReview(true)}
                     className="mt-4 min-h-11 w-full rounded-lg bg-deep px-4 text-sm font-semibold text-white hover:bg-toba"
                   >
-                    {showReview ? "Tutup detail" : "Periksa foto dan detail"}
+                    Periksa foto dan detail
                   </button>
-
-                  {showReview && (
-                    <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <h3 className="font-display font-semibold text-deep">
-                          Detail dan validasi
-                        </h3>
-                        <StatusBadgeLaporan status={activeReport.status} />
-                      </div>
-
-                      {activeReport.foto && activeReport.foto.length > 1 && (
-                        <div className="grid grid-cols-2 gap-2">
-                          {activeReport.foto.slice(1).map((foto) => (
-                            <a
-                              key={foto.path_foto}
-                              href={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="overflow-hidden rounded-lg border border-slate-200"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
-                                alt={`Foto laporan ${activeReport.nomor_tiket}`}
-                                className="aspect-[4/3] w-full object-cover"
-                              />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-
-                      <p className="font-mono text-xs text-slate-600">
-                        Koordinat: {activeReport.latitude},{" "}
-                        {activeReport.longitude}
-                      </p>
-
-                      {bisaValidasi ? (
-                        <div className="space-y-3">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void kirimValidasi(true)}
-                            className="h-11 w-full rounded-lg bg-deep font-semibold text-white disabled:opacity-50"
-                          >
-                            {busy ? "Menyimpan..." : "Foto valid, teruskan ke desa"}
-                          </button>
-
-                          <label className="block text-sm font-semibold">
-                            Alasan jika foto ditolak
-                            <textarea
-                              className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-[15px] outline-none focus:border-toba"
-                              rows={3}
-                              value={alasan}
-                              onChange={(event) => setAlasan(event.target.value)}
-                              placeholder="Contoh: Foto tidak menunjukkan kerusakan."
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={busy || !alasan.trim()}
-                            onClick={() => void kirimValidasi(false)}
-                            className="h-11 w-full rounded-lg border border-red-300 font-semibold text-red-700 disabled:opacity-50"
-                          >
-                            Tolak laporan
-                          </button>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-slate-600">
-                          Laporan ini sudah diproses, jadi tidak bisa divalidasi
-                          lagi.
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               </Card>
             ) : (
@@ -807,5 +796,331 @@ export default function AdminPage() {
         </div>
       </main>
     </DashboardShell>
+  );
+}
+type PemeriksaanFotoProps = {
+  laporan: Laporan;
+  namaJenis: (kode: string) => string;
+  bisaValidasi: boolean;
+  busy: boolean;
+  error: string;
+  notice: string;
+  alasan: string;
+  onAlasanChange: (value: string) => void;
+  onBack: () => void;
+  onValidasi: (valid: boolean) => void;
+};
+
+function PemeriksaanFoto({
+  laporan,
+  namaJenis,
+  bisaValidasi,
+  busy,
+  error,
+  notice,
+  alasan,
+  onAlasanChange,
+  onBack,
+  onValidasi,
+}: PemeriksaanFotoProps) {
+  const [fotoIndex, setFotoIndex] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const foto = laporan.foto?.[fotoIndex];
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex min-h-11 items-center rounded-lg px-2 text-[15px] font-semibold text-toba hover:bg-toba/10"
+      >
+        ← Laporan masuk
+      </button>
+
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-deep sm:text-[28px]">
+            {laporan.nomor_tiket} · Pemeriksaan foto
+          </h1>
+          <p className="mt-1 text-[15px] text-slate-600">
+            {namaJenis(laporan.jenis_kerusakan)} ·{" "}
+            {laporan.desa?.nama_desa ?? "Desa tidak diketahui"}
+          </p>
+        </div>
+        <StatusBadgeLaporan status={laporan.status} />
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.8fr)]">
+        <div className="space-y-5">
+          <Card className="overflow-hidden p-3">
+            {foto ? (
+              <>
+                <div className="relative grid h-[min(58vw,420px)] min-h-[240px] place-items-center overflow-hidden rounded-lg bg-deep">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
+                    alt={`Foto ${fotoIndex + 1} dari laporan ${laporan.nomor_tiket}`}
+                    className="h-full w-full object-contain transition-transform duration-200"
+                    style={{ transform: `scale(${zoom})` }}
+                  />
+                  <div className="absolute right-3 top-3 flex items-center gap-1 rounded-lg bg-white/95 p-1 shadow">
+                    <button
+                      type="button"
+                      disabled={zoom <= 1}
+                      onClick={() => setZoom((current) => Math.max(1, current - 0.25))}
+                      className="grid h-9 w-9 place-items-center rounded text-deep hover:bg-slate-100 disabled:opacity-40"
+                      aria-label="Perkecil foto"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-12 text-center text-xs font-semibold text-deep">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      disabled={zoom >= 2}
+                      onClick={() => setZoom((current) => Math.min(2, current + 0.25))}
+                      className="grid h-9 w-9 place-items-center rounded text-deep hover:bg-slate-100 disabled:opacity-40"
+                      aria-label="Perbesar foto"
+                    >
+                      +
+                    </button>
+                    <a
+                      href={`${FILE_BASE_URL}/uploads/${foto.path_foto}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="grid h-9 w-9 place-items-center rounded text-deep hover:bg-slate-100"
+                      aria-label="Buka foto ukuran asli"
+                      title="Buka foto ukuran asli"
+                    >
+                      ↗
+                    </a>
+                  </div>
+                  <span className="absolute bottom-3 left-3 rounded bg-deep/85 px-2 py-1 text-xs text-white">
+                    Foto {fotoIndex + 1} dari {laporan.foto?.length ?? 0}
+                  </span>
+                </div>
+                {laporan.foto && laporan.foto.length > 1 && (
+                  <div className="mt-3 flex gap-2 overflow-x-auto">
+                    {laporan.foto.map((item, index) => (
+                      <button
+                        key={item.path_foto}
+                        type="button"
+                        onClick={() => {
+                          setFotoIndex(index);
+                          setZoom(1);
+                        }}
+                        aria-pressed={fotoIndex === index}
+                        className={`h-16 w-20 shrink-0 overflow-hidden rounded-md border-2 ${
+                          fotoIndex === index
+                            ? "border-toba"
+                            : "border-transparent"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`${FILE_BASE_URL}/uploads/${item.path_foto}`}
+                          alt={`Pilih foto ${index + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="grid min-h-[300px] place-items-center rounded-lg bg-mist text-slate-600">
+                Laporan ini belum memiliki foto.
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Metadata foto
+            </h2>
+            {foto ? (
+              <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+                <InfoAdmin label="Nama berkas">
+                  {foto.path_foto.split(/[\\/]/).pop()}
+                </InfoAdmin>
+                <InfoAdmin label="Waktu unggah">
+                  {formatTanggalJam(laporan.tanggal_laporan)}
+                </InfoAdmin>
+                <InfoAdmin label="Status foto">
+                  {foto.status_validasi ?? "Menunggu"}
+                </InfoAdmin>
+                <InfoAdmin label="Koordinat">
+                  {laporan.latitude.toFixed(6)}, {laporan.longitude.toFixed(6)}
+                </InfoAdmin>
+              </dl>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">
+                Metadata foto tidak tersedia.
+              </p>
+            )}
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Informasi laporan
+            </h2>
+            <p className="mt-3 rounded-lg bg-mist p-4 text-[15px] font-semibold text-deep">
+              {namaJenis(laporan.jenis_kerusakan)}
+            </p>
+            <p className="mt-3 whitespace-pre-wrap text-[15px] leading-6 text-ink">
+              {laporan.deskripsi_kerusakan}
+            </p>
+            <dl className="mt-4 grid gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2">
+              <InfoAdmin label="Desa">
+                {laporan.desa?.nama_desa ?? "-"}
+              </InfoAdmin>
+              <InfoAdmin label="Tujuan laporan">
+                {laporan.tujuan_laporan === "kecamatan"
+                  ? "Kecamatan"
+                  : laporan.tujuan_laporan === "desa"
+                    ? "Desa"
+                    : "Tidak tersedia"}
+              </InfoAdmin>
+              <InfoAdmin label="Tanggal laporan">
+                {formatTanggalJam(laporan.tanggal_laporan)}
+              </InfoAdmin>
+              <InfoAdmin label="Jumlah foto">
+                {laporan.foto?.length ?? 0}
+              </InfoAdmin>
+            </dl>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Titik lokasi
+            </h2>
+            <LocationMap
+              latitude={laporan.latitude}
+              longitude={laporan.longitude}
+              title={`Peta lokasi laporan ${laporan.nomor_tiket}`}
+            />
+          </Card>
+        </div>
+
+        <aside className="space-y-5">
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Keputusan validasi
+            </h2>
+            <p className="mt-2 text-sm leading-5 text-slate-600">
+              Pastikan foto menunjukkan kerusakan yang dijelaskan dan sesuai
+              dengan lokasi laporan sebelum meneruskan ke perangkat desa.
+            </p>
+            {error && (
+              <p
+                className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+                role="alert"
+              >
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+                {notice}
+              </p>
+            )}
+            {bisaValidasi ? (
+              <div className="mt-4 space-y-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onValidasi(true)}
+                  className="min-h-11 w-full rounded-lg bg-toba px-4 text-sm font-semibold text-white hover:bg-deep disabled:opacity-50"
+                >
+                  {busy ? "Menyimpan..." : "Setujui dan teruskan ke perangkat desa"}
+                </button>
+                <label className="block text-sm font-semibold text-deep">
+                  Alasan penolakan
+                  <textarea
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-[15px] font-normal outline-none focus:border-toba focus:ring-4 focus:ring-toba/15"
+                    rows={3}
+                    value={alasan}
+                    onChange={(event) => onAlasanChange(event.target.value)}
+                    placeholder="Jelaskan mengapa foto atau laporan tidak sesuai."
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || !alasan.trim()}
+                  onClick={() => onValidasi(false)}
+                  className="min-h-11 w-full rounded-lg bg-ulos px-4 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  {busy ? "Menyimpan..." : "Tolak laporan"}
+                </button>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg bg-mist p-3 text-sm text-slate-600">
+                Laporan ini sudah diproses dan tidak dapat divalidasi kembali.
+              </p>
+            )}
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Pelapor
+            </h2>
+            <p className="mt-3 font-semibold text-deep">
+              {laporan.pelapor?.nama ?? "Tidak tersedia"}
+            </p>
+            {laporan.pelapor?.email && (
+              <p className="break-all text-sm text-slate-600">
+                {laporan.pelapor.email}
+              </p>
+            )}
+            <dl className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
+              <InfoAdmin label="Desa">
+                {laporan.desa?.nama_desa ?? "-"}
+              </InfoAdmin>
+              <InfoAdmin label="Status akun">
+                {laporan.pelapor?.status_akun ?? "Tidak tersedia"}
+              </InfoAdmin>
+            </dl>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="font-display text-lg font-semibold text-deep">
+              Riwayat status
+            </h2>
+            {laporan.riwayat && laporan.riwayat.length > 0 ? (
+              <ol className="mt-4 space-y-4">
+                {laporan.riwayat.map((item, index) => (
+                  <li
+                    key={item.id_riwayat}
+                    className="relative border-l border-toba/30 pl-4 text-sm last:border-transparent"
+                  >
+                    <span className="absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full bg-toba" />
+                    <p className="font-semibold text-deep">
+                      {LABEL_STATUS[item.status] ?? item.status}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {formatTanggalJam(item.tanggal_perubahan)}
+                      {item.pengubah?.nama
+                        ? ` · ${item.pengubah.nama}`
+                        : index === 0
+                          ? ` · ${laporan.pelapor?.nama ?? "Warga"}`
+                          : ""}
+                    </p>
+                    {item.alasan && (
+                      <p className="mt-1 text-slate-600">
+                        Alasan: {item.alasan}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">
+                Riwayat status belum tersedia.
+              </p>
+            )}
+          </Card>
+        </aside>
+      </div>
+    </>
   );
 }
