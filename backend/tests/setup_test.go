@@ -91,6 +91,9 @@ func setupTestEnvironment() error {
 	if err := jalankanPernyataanSQL(string(schema)); err != nil {
 		return fmt.Errorf("gagal menyiapkan skema database tes: %w", err)
 	}
+	if err := config.MigrateSchema(); err != nil {
+		return fmt.Errorf("gagal memperbarui skema database tes: %w", err)
+	}
 
 	seed, err := os.ReadFile(filepath.Join("..", "database", "seed.sql"))
 	if err != nil {
@@ -98,6 +101,9 @@ func setupTestEnvironment() error {
 	}
 	if err := jalankanPernyataanSQL(string(seed)); err != nil {
 		return fmt.Errorf("gagal menyiapkan data desa untuk tes: %w", err)
+	}
+	if err := models.SeedNotifikasiLaporanAktif(config.DB); err != nil {
+		return fmt.Errorf("gagal menyiapkan notifikasi laporan tes: %w", err)
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -120,6 +126,7 @@ func jalankanPernyataanSQL(script string) error {
 
 func clearTestData() error {
 	for _, table := range []string{
+		"notifikasi",
 		"otp_verifikasi",
 		"riwayat_status",
 		"foto_laporan",
