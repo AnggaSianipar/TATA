@@ -52,6 +52,20 @@ func BuatLaporan(c *gin.Context) {
 		utils.Error(c, http.StatusBadRequest, "ID desa tidak valid")
 		return
 	}
+	var pengguna models.Pengguna
+	if err := config.DB.Select("id_pengguna", "id_desa").
+		First(&pengguna, "id_pengguna = ?", idPengguna).Error; err != nil {
+		utils.Error(c, http.StatusInternalServerError, "Gagal memeriksa desa akun")
+		return
+	}
+	if pengguna.IDDesa == nil {
+		utils.Error(c, http.StatusConflict, "Desa akun warga belum diatur. Lengkapi profil terlebih dahulu.")
+		return
+	}
+	if uint(idDesa) != *pengguna.IDDesa {
+		utils.Error(c, http.StatusForbidden, "Laporan hanya dapat dikirim ke desa yang terdaftar pada profil akun")
+		return
+	}
 	latitude, err := strconv.ParseFloat(c.PostForm("latitude"), 64)
 	if err != nil || math.IsNaN(latitude) || math.IsInf(latitude, 0) || latitude < -90 || latitude > 90 {
 		utils.Error(c, http.StatusBadRequest, "Latitude tidak valid")
@@ -160,7 +174,10 @@ func BuatLaporan(c *gin.Context) {
 				Status:           models.StatusMenungguValidasiFoto,
 				TanggalPerubahan: waktuLaporan,
 			}
-			return tx.Create(&riwayat).Error
+			if err := tx.Create(&riwayat).Error; err != nil {
+				return err
+			}
+			return models.BuatNotifikasiLaporanBaru(tx, &laporan)
 		})
 		if err != nil {
 			if isUniqueViolation(err) && percobaan < 2 {
