@@ -2,7 +2,7 @@
 
 // Form membuat laporan: mengambil desa dan jenis kerusakan dari API, lalu mengirim laporan ke backend.
 import { useEffect, useState } from "react";
-import type { FormEvent, MouseEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import "leaflet/dist/leaflet.css";
@@ -28,6 +28,12 @@ type Desa = {
   nama_desa: string;
 };
 
+type ProfilWarga = {
+  role: string;
+  id_desa: number | null;
+  desa?: Desa | null;
+};
+
 type JenisKerusakan = {
   kode: string;
   label: string;
@@ -41,9 +47,9 @@ type KelompokKerusakan = {
 export default function BuatLaporanPage() {
   const router = useRouter();
 
-  const [desaList, setDesaList] = useState<Desa[]>([]);
   const [kerusakanList, setKerusakanList] = useState<KelompokKerusakan[]>([]);
   const [village, setVillage] = useState<number | null>(null);
+  const [villageName, setVillageName] = useState("");
   const [category, setCategory] = useState("");
   const [tujuan, setTujuan] = useState<"desa" | "kecamatan">("desa");
   const [landmark, setLandmark] = useState("");
@@ -56,17 +62,43 @@ export default function BuatLaporanPage() {
 
   useEffect(() => {
     async function muatPilihan() {
+      const token = sessionStorage.getItem("tata_token");
+      if (!token) {
+        setError("Sesi login tidak ditemukan. Silakan login ulang.");
+        return;
+      }
+
       try {
-        const [resDesa, resKerusakan] = await Promise.all([
-          fetch(`${API_BASE_URL}/desa`),
+        const [resProfil, resKerusakan] = await Promise.all([
+          fetch(`${API_BASE_URL}/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
           fetch(`${API_BASE_URL}/jenis-kerusakan`),
         ]);
-        const dataDesa = await resDesa.json();
+        const dataProfil = await resProfil.json().catch(() => null);
         const dataKerusakan = await resKerusakan.json();
-        setDesaList(dataDesa.data ?? []);
+        if (!resProfil.ok) {
+          throw new Error(dataProfil?.message ?? "Data profil tidak dapat dimuat.");
+        }
+        if (!resKerusakan.ok) {
+          throw new Error(dataKerusakan?.message ?? "Daftar kerusakan tidak dapat dimuat.");
+        }
+        const profil = dataProfil?.data as ProfilWarga | undefined;
+        if (profil?.role !== "warga") {
+          throw new Error("Fitur buat laporan hanya tersedia untuk akun warga.");
+        }
+        if (!profil.id_desa || !profil.desa?.nama_desa) {
+          throw new Error("Desa akun belum diatur. Lengkapi desa pada halaman Profil terlebih dahulu.");
+        }
+        setVillage(profil.id_desa);
+        setVillageName(profil.desa.nama_desa);
         setKerusakanList(dataKerusakan.data ?? []);
-      } catch {
-        setError("Daftar desa atau jenis kerusakan tidak dapat dimuat. Pastikan backend berjalan.");
+      } catch (caughtError) {
+        setError(
+          caughtError instanceof Error
+            ? caughtError.message
+            : "Data formulir tidak dapat dimuat. Pastikan backend berjalan.",
+        );
       }
     }
     muatPilihan();
@@ -175,27 +207,16 @@ export default function BuatLaporanPage() {
             <FormSection
               number="1"
               title="Apa dan di mana kerusakannya?"
-              description="Pilih desa dan jenis kerusakan yang paling sesuai."
+              description="Laporan akan diteruskan ke desa yang terdaftar pada profil akun Anda."
             >
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Desa">
-                  <select
-                    className="form-input"
-                    value={village ?? ""}
-                    onChange={(event) =>
-                      setVillage(event.target.value ? Number(event.target.value) : null)
-                    }
-                    required
-                  >
-                    <option value="" disabled>
-                      Pilih desa
-                    </option>
-                    {desaList.map((desa) => (
-                      <option key={desa.id_desa} value={desa.id_desa}>
-                        {desa.nama_desa}
-                      </option>
-                    ))}
-                  </select>
+                <Field label="Desa tujuan laporan">
+                  <input
+                    className="form-input bg-slate-100 text-slate-600"
+                    value={villageName}
+                    readOnly
+                    placeholder="Memuat desa dari profil..."
+                  />
                 </Field>
 
                 <Field label="Jenis kerusakan">
