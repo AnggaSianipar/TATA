@@ -22,8 +22,14 @@ func main() {
 	if err := config.ConnectDB(); err != nil {
 		log.Fatalf("gagal menghubungkan database: %v", err)
 	}
+	if err := config.MigrateSchema(); err != nil {
+		log.Fatalf("gagal memperbarui skema database: %v", err)
+	}
 	if err := seedAkunAwal(); err != nil {
 		log.Fatalf("gagal membuat akun awal: %v", err)
+	}
+	if err := models.SeedNotifikasiLaporanAktif(config.DB); err != nil {
+		log.Fatalf("gagal membuat notifikasi laporan aktif: %v", err)
 	}
 
 	router := routes.Setup()

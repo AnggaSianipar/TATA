@@ -134,7 +134,10 @@ func UbahStatusLaporan(db *gorm.DB, laporan *Laporan, statusBaru string, idPengu
 			Alasan:           nilaiAlasan,
 			TanggalPerubahan: time.Now(),
 		}
-		return tx.Create(&riwayat).Error
+		if err := tx.Create(&riwayat).Error; err != nil {
+			return err
+		}
+		return buatNotifikasiPerubahanLaporan(tx, laporan, statusBaru)
 	})
 	if err != nil {
 		return err
