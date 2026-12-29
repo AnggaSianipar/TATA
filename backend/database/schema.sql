@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS pengguna (
     nama VARCHAR(150) NOT NULL,
     email VARCHAR(255) NOT NULL,
     password VARCHAR(255) NOT NULL,
+    nomor_hp VARCHAR(30) NOT NULL DEFAULT '',
     role ENUM('warga', 'admin', 'perangkat_desa', 'camat') NOT NULL,
     status_akun ENUM('belum_verifikasi', 'aktif', 'nonaktif') NOT NULL DEFAULT 'belum_verifikasi',
     id_desa INT UNSIGNED NULL,
@@ -83,6 +84,25 @@ CREATE TABLE IF NOT EXISTS riwayat_status (
         ON DELETE RESTRICT,
     CONSTRAINT fk_riwayat_status_pengguna
         FOREIGN KEY (id_pengguna) REFERENCES pengguna (id_pengguna)
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS notifikasi (
+    id_notifikasi INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    id_pengguna INT UNSIGNED NOT NULL,
+    id_laporan INT UNSIGNED NOT NULL,
+    judul VARCHAR(180) NOT NULL,
+    pesan TEXT NOT NULL,
+    sudah_dibaca BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_notifikasi),
+    KEY idx_notifikasi_penerima_baru (id_pengguna, sudah_dibaca, created_at),
+    KEY idx_notifikasi_laporan (id_laporan),
+    CONSTRAINT fk_notifikasi_pengguna
+        FOREIGN KEY (id_pengguna) REFERENCES pengguna (id_pengguna)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_notifikasi_laporan
+        FOREIGN KEY (id_laporan) REFERENCES laporan (id_laporan)
         ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
