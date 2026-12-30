@@ -8,9 +8,9 @@ import (
 )
 
 type Notifikasi struct {
-	IDNotifikasi uint      `gorm:"column:id_notifikasi;primaryKey;autoIncrement" json:"id_notifikasi"`
-	IDPengguna   uint      `gorm:"column:id_pengguna;not null" json:"id_pengguna"`
-	IDLaporan    uint      `gorm:"column:id_laporan;not null" json:"id_laporan"`
+	IDNotifikasi uint      `gorm:"column:id_notifikasi;type:int unsigned;primaryKey;autoIncrement" json:"id_notifikasi"`
+	IDPengguna   uint      `gorm:"column:id_pengguna;type:int unsigned;not null" json:"id_pengguna"`
+	IDLaporan    uint      `gorm:"column:id_laporan;type:int unsigned;not null" json:"id_laporan"`
 	Judul        string    `gorm:"column:judul;size:180;not null" json:"judul"`
 	Pesan        string    `gorm:"column:pesan;type:text;not null" json:"pesan"`
 	SudahDibaca  bool      `gorm:"column:sudah_dibaca;not null;default:false" json:"sudah_dibaca"`
