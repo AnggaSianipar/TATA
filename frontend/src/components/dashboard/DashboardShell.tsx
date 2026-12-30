@@ -34,7 +34,7 @@ type DashboardShellProps = {
 };
 
 const ROLE_DETAILS: Record<DashboardRole, { label: string; name: string }> = {
-  warga: { label: "Warga · Gurgur Aek Raja", name: "aaa" },
+  warga: { label: "Warga · Gurgur Aek Raja", name: "Warga" },
   admin: { label: "Admin Kecamatan", name: "Admin TATA" },
   desa: { label: "Perangkat Desa · Tampahan", name: "Perangkat Desa" },
   camat: { label: "Camat Tampahan", name: "Camat" },

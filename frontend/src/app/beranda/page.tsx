@@ -1,10 +1,10 @@
 // Beranda warga yang menampilkan sambutan dan kondisi laporan kosong.
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { Greeting } from "@/components/dashboard/Greeting";
 import { Button } from "@/components/ui/Button";
 
 const PAGE_TEXT = {
-  greeting: "Horas, aaa",
   description: "Selamat datang di TATA. Mulai dengan laporan pertama Anda.",
   createReport: "＋ Buat laporan",
   emptyTitle: "Belum ada laporan",
@@ -18,9 +18,7 @@ export default function BerandaPage() {
       <main className="w-full max-w-[1200px] px-8 py-8 max-[900px]:px-5 max-[900px]:py-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-[32px] font-bold leading-10 text-deep">
-              {PAGE_TEXT.greeting}
-            </h1>
+            <Greeting />
             <p className="mt-1 text-base text-slate-600">
               {PAGE_TEXT.description}
             </p>
