@@ -6,12 +6,12 @@ Dokumen ini menjelaskan tujuan aplikasi, peran pengguna, perjalanan data, strukt
 
 ## Tim Pengembang
 
-| Nama | NIM |
-|---|---|
-| Pedro Simangunsong | 12S24011 |
-| Angga Brillyant Prtama Sianipar | 12S24032 |
-| Indah Elsadai Nainggolan | 12S24046 |
-| Ester Hasianna Nainggolan | 12S24050 |
+| Nama | NIM | Peran |
+|---|---|---|
+| Pedro Simangunsong | 12S24011 | Full-Stack Developer, QA, Dokumentasi |
+| Angga Brillyant Pratama Sianipar | 12S24032 | Project Manager (PM), UI/UX, Full-Stack Developer |
+| Indah Elsadai Nainggolan | 12S24046 | Full-Stack Developer, QA, Dokumentasi |
+| Ester Hasianna Nainggolan | 12S24050 | Full-Stack Developer, UI/UX, Dokumentasi |
 
 ## Masalah yang Dibantu Diselesaikan
 
@@ -284,9 +284,9 @@ Semua endpoint menggunakan prefix `/api`. Ringkasan lengkap ada di [`backend/doc
 
 | Bagian | Teknologi |
 |---|---|
-| Frontend | Next.js App Router, React, TypeScript, Tailwind CSS |
+| Frontend | Next.js `^16.4.6`, React, TypeScript, Tailwind CSS |
 | Peta interaktif | Leaflet dan React Leaflet |
-| Backend | Go, Gin |
+| Backend | Go `1.27.1`, Gin |
 | ORM dan database | GORM, MySQL |
 | Autentikasi | JWT; bcrypt untuk password; Google ID token opsional |
 | Email verifikasi | SMTP untuk OTP |
@@ -295,7 +295,8 @@ Semua endpoint menggunakan prefix `/api`. Ringkasan lengkap ada di [`backend/doc
 
 ### Prasyarat
 
-- Go sesuai versi yang tercantum pada `backend/go.mod`.
+- Go `1.27.1` sesuai `backend/go.mod`.
+- Next.js `^16.4.6` sesuai deklarasi dependensi di `frontend/package.json`.
 - Node.js dan npm.
 - Server MySQL.
 - Konfigurasi SMTP jika ingin mengirim OTP sungguhan. Untuk pengembangan, OTP dapat memakai mode dev.
